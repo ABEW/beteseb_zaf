@@ -152,12 +152,72 @@
 
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
+    .canvas-shell {
+      position: relative;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+      overflow: hidden;
+    }
+
+    .zoom-controls {
+      position: sticky;
+      top: 12px;
+      float: right;
+      margin: 12px 12px 0 0;
+      z-index: 40;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+    }
+
+    .zoom-btn {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      color: var(--text);
+      border-radius: 7px;
+    }
+    .zoom-btn:hover {
+      background: #f1f5f9;
+      color: var(--accent);
+    }
+
+    .zoom-label {
+      min-width: 48px;
+      text-align: center;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 0 4px;
+      user-select: none;
+    }
+
     .tree-canvas {
       position: relative;
-      overflow-x: auto;
+      overflow: auto;
       padding: 28px 32px 72px;
       text-align: center;
-      min-height: 320px;
+      min-height: 460px;
+      max-height: 78vh;
+    }
+
+    #zoom-stage {
+      position: relative;
+      display: inline-block;
+      transform-origin: top center;
+      transition: transform 0.12s ease-out;
     }
 
     #connectors-svg {
@@ -415,9 +475,46 @@
       </div>
     </header>
 
-    <div class="tree-canvas" id="tree-canvas">
-      <svg id="connectors-svg"></svg>
-      <div id="tree-content"></div>
+    <div class="canvas-shell">
+      <div class="zoom-controls" aria-label="Zoom controls">
+        <button type="button" class="zoom-btn" id="zoom-in-btn" title="Zoom In" aria-label="Zoom In">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            <line x1="11" y1="8" x2="11" y2="14"></line>
+            <line x1="8" y1="11" x2="14" y2="11"></line>
+          </svg>
+        </button>
+        <button type="button" class="zoom-btn" id="zoom-out-btn" title="Zoom Out" aria-label="Zoom Out">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            <line x1="8" y1="11" x2="14" y2="11"></line>
+          </svg>
+        </button>
+        <button type="button" class="zoom-btn" id="zoom-fit-btn" title="Fit to Screen" aria-label="Fit to Screen">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3"></path>
+            <path d="M16 3h3a2 2 0 0 1 2 2v3"></path>
+            <path d="M8 21H5a2 2 0 0 1-2-2v-3"></path>
+            <path d="M16 21h3a2 2 0 0 0 2-2v-3"></path>
+          </svg>
+        </button>
+        <button type="button" class="zoom-btn" id="zoom-home-btn" title="Home (100%)" aria-label="Home">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5L12 3l9 7.5"></path>
+            <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"></path>
+          </svg>
+        </button>
+        <span class="zoom-label" id="zoom-label">100%</span>
+      </div>
+
+      <div class="tree-canvas" id="tree-canvas">
+        <div id="zoom-stage">
+          <svg id="connectors-svg"></svg>
+          <div id="tree-content"></div>
+        </div>
+      </div>
     </div>
   </main>
 
@@ -475,8 +572,8 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v19";
-    const AUTH_KEY = "family_flowchart_unlocked_v19";
+    const STORAGE_KEY = "family_flowchart_v20";
+    const AUTH_KEY = "family_flowchart_unlocked_v20";
 
     const DEFAULT_TREE = {
       id: "gf-1",
@@ -579,6 +676,7 @@
     let isEditingMode = false;
     let pendingAdd = null;
     let pendingEdit = null;
+    let zoomScale = 1;
 
     const lockScreen = document.getElementById("lock-screen");
     const appEl = document.getElementById("app");
@@ -586,6 +684,8 @@
     const passcodeInput = document.getElementById("passcode-input");
     const passcodeError = document.getElementById("passcode-error");
     const treeCanvas = document.getElementById("tree-canvas");
+    const zoomStage = document.getElementById("zoom-stage");
+    const zoomLabel = document.getElementById("zoom-label");
     const connectorsSvg = document.getElementById("connectors-svg");
     const treeContent = document.getElementById("tree-content");
     const editModeBtn = document.getElementById("edit-mode-btn");
@@ -606,6 +706,39 @@
     const editPartnerTypeSelect = document.getElementById("edit-partner-type");
     const editChildSpouseField = document.getElementById("edit-child-spouse-field");
     const editChildSpouseSelect = document.getElementById("edit-child-spouse-select");
+
+    function applyZoom(newScale) {
+      zoomScale = Math.min(2.5, Math.max(0.25, Number(newScale.toFixed(2))));
+      zoomStage.style.transform = `scale(${zoomScale})`;
+      zoomLabel.textContent = `${Math.round(zoomScale * 100)}%`;
+    }
+
+    document.getElementById("zoom-in-btn").addEventListener("click", () => {
+      applyZoom(zoomScale + 0.15);
+    });
+
+    document.getElementById("zoom-out-btn").addEventListener("click", () => {
+      applyZoom(zoomScale - 0.15);
+    });
+
+    document.getElementById("zoom-home-btn").addEventListener("click", () => {
+      applyZoom(1);
+      treeCanvas.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+    });
+
+    document.getElementById("zoom-fit-btn").addEventListener("click", () => {
+      const prevTransform = zoomStage.style.transform;
+      zoomStage.style.transform = "scale(1)";
+      const contentW = treeContent.scrollWidth || 1;
+      const contentH = treeContent.scrollHeight || 1;
+      zoomStage.style.transform = prevTransform;
+
+      const availW = Math.max(240, treeCanvas.clientWidth - 64);
+      const availH = Math.max(240, treeCanvas.clientHeight - 96);
+      const fitScale = Math.min(availW / contentW, availH / contentH, 1);
+      applyZoom(fitScale);
+      treeCanvas.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+    });
 
     function updateEditModeButton() {
       editModeBtn.textContent = isEditingMode ? "Done" : "Edit";
@@ -1159,23 +1292,24 @@
       const lineColor = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#64748b";
 
       if (parentCard && childGroups.length > 0) {
-        const canvasRect = treeCanvas.getBoundingClientRect();
+        const stageRect = zoomStage.getBoundingClientRect();
+        const scale = zoomScale || 1;
         const pRect = parentCard.getBoundingClientRect();
-        const pCenterX = pRect.left - canvasRect.left + pRect.width / 2;
-        const pMidY = pRect.top - canvasRect.top + pRect.height / 2;
+        const pCenterX = (pRect.left - stageRect.left + pRect.width / 2) / scale;
+        const pMidY = (pRect.top - stageRect.top + pRect.height / 2) / scale;
 
         childGroups.forEach((grp) => {
           const isCollapsed = Boolean((node.collapsedGroups || {})[grp.key]);
           let btnX = pCenterX;
-          let btnY = pRect.bottom - canvasRect.top;
+          let btnY = (pRect.bottom - stageRect.top) / scale;
 
           if (grp.spouseId) {
             const spCard = getOwnSpouseCard(block, grp.spouseId);
             if (spCard) {
               const sRect = spCard.getBoundingClientRect();
               const isEx = (node.partners || []).some((p) => p.id === grp.spouseId && p.status === "ex");
-              const startX = isEx ? (pRect.left - canvasRect.left) : (pRect.right - canvasRect.left);
-              const endX = isEx ? (sRect.right - canvasRect.left) : (sRect.left - canvasRect.left);
+              const startX = isEx ? (pRect.left - stageRect.left) / scale : (pRect.right - stageRect.left) / scale;
+              const endX = isEx ? (sRect.right - stageRect.left) / scale : (sRect.left - stageRect.left) / scale;
               btnX = (startX + endX) / 2;
               btnY = pMidY;
             }
@@ -1194,7 +1328,7 @@
             e.stopPropagation();
             toggleGroupCollapse(node.id, grp.spouseId);
           });
-          treeCanvas.appendChild(btn);
+          zoomStage.appendChild(btn);
         });
       }
 
@@ -1204,7 +1338,8 @@
     function drawConnectors(node) {
       if (!node) return;
 
-      const canvasRect = treeCanvas.getBoundingClientRect();
+      const stageRect = zoomStage.getBoundingClientRect();
+      const scale = zoomScale || 1;
       const block = treeContent.querySelector(`.node-block[data-node-id="${node.id}"]`);
       const parentCard = getOwnCoupleCard(block, node.id);
       const lineColor = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#64748b";
@@ -1213,7 +1348,7 @@
 
       if (parentCard && Array.isArray(node.partners) && node.partners.length > 0) {
         const pRect = parentCard.getBoundingClientRect();
-        const midY = pRect.top - canvasRect.top + pRect.height / 2;
+        const midY = (pRect.top - stageRect.top + pRect.height / 2) / scale;
 
         node.partners.forEach((partner) => {
           const spCard = getOwnSpouseCard(block, partner.id);
@@ -1221,8 +1356,8 @@
           const sRect = spCard.getBoundingClientRect();
           const isEx = partner.status === "ex";
 
-          const startX = isEx ? (pRect.left - canvasRect.left) : (pRect.right - canvasRect.left);
-          const endX = isEx ? (sRect.right - canvasRect.left) : (sRect.left - canvasRect.left);
+          const startX = isEx ? (pRect.left - stageRect.left) / scale : (pRect.right - stageRect.left) / scale;
+          const endX = isEx ? (sRect.right - stageRect.left) / scale : (sRect.left - stageRect.left) / scale;
 
           const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
           line.setAttribute("x1", startX);
@@ -1248,8 +1383,8 @@
       if (childGroups.length > 0 && parentCard && band) {
         const pRect = parentCard.getBoundingClientRect();
         const soloOrigin = {
-          x: pRect.left - canvasRect.left + pRect.width / 2,
-          y: pRect.bottom - canvasRect.top
+          x: (pRect.left - stageRect.left + pRect.width / 2) / scale,
+          y: (pRect.bottom - stageRect.top) / scale
         };
 
         childGroups.forEach((grp, idx) => {
@@ -1266,8 +1401,8 @@
             if (childCard) {
               const r = childCard.getBoundingClientRect();
               childTargets.push({
-                x: r.left - canvasRect.left + r.width / 2,
-                topY: r.top - canvasRect.top
+                x: (r.left - stageRect.left + r.width / 2) / scale,
+                topY: (r.top - stageRect.top) / scale
               });
             }
           });
@@ -1323,8 +1458,8 @@
 
     function updateConnectors() {
       connectorsSvg.innerHTML = "";
-      const width = Math.max(treeContent.scrollWidth + 96, treeCanvas.clientWidth);
-      const height = Math.max(treeContent.scrollHeight + 96, treeCanvas.clientHeight);
+      const width = Math.max(treeContent.scrollWidth + 96, 600);
+      const height = Math.max(treeContent.scrollHeight + 96, 400);
       connectorsSvg.setAttribute("width", width);
       connectorsSvg.setAttribute("height", height);
       connectorsSvg.style.width = `${width}px`;
@@ -1333,7 +1468,7 @@
     }
 
     function layoutAndRender() {
-      treeCanvas.querySelectorAll(".branch-toggle-btn").forEach((b) => b.remove());
+      zoomStage.querySelectorAll(".branch-toggle-btn").forEach((b) => b.remove());
       renderCollapseButtons(treeData);
       updateConnectors();
     }
