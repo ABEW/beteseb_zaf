@@ -122,7 +122,7 @@
     }
 
     /* Main App */
-    #app { display: none; padding: 24px; max-width: 1800px; margin: 0 auto; }
+    #app { display: none; padding: 24px; max-width: 2400px; margin: 0 auto; }
 
     header {
       display: flex;
@@ -155,7 +155,7 @@
     .tree-canvas {
       position: relative;
       overflow-x: auto;
-      padding: 28px 24px 72px;
+      padding: 28px 32px 72px;
       text-align: center;
       min-height: 320px;
     }
@@ -177,24 +177,24 @@
 
     /* Flowchart Hierarchy */
     .node-block {
-      display: flex;
+      display: inline-flex;
       flex-direction: column;
-      align-items: flex-start;
-      margin: 0 22px;
+      align-items: center;
+      margin: 0 28px;
       position: relative;
     }
 
     .couple-row {
       display: inline-flex;
       align-items: center;
-      justify-content: flex-start;
-      gap: 64px;
+      justify-content: center;
+      gap: 72px;
     }
 
     .partners-row {
       display: inline-flex;
       flex-direction: row;
-      gap: 64px;
+      gap: 72px;
       align-items: center;
     }
 
@@ -209,8 +209,8 @@
       position: relative;
       border-radius: 10px;
       padding: 12px 16px;
-      min-width: 175px;
-      max-width: 230px;
+      min-width: 165px;
+      max-width: 220px;
       box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
       text-align: center;
     }
@@ -227,7 +227,7 @@
 
     .person-name {
       font-weight: 700;
-      font-size: 0.98rem;
+      font-size: 0.96rem;
       line-height: 1.3;
       word-break: break-word;
     }
@@ -335,14 +335,15 @@
       display: inline-flex;
       justify-content: center;
       align-items: flex-start;
-      margin-top: 56px;
-      gap: 24px;
+      margin-top: 68px;
+      gap: 64px;
     }
 
     .child-subgroup {
       display: inline-flex;
       justify-content: center;
       align-items: flex-start;
+      gap: 16px;
     }
 
     /* Modal Backdrop & Box */
@@ -474,8 +475,8 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v14";
-    const AUTH_KEY = "family_flowchart_unlocked_v14";
+    const STORAGE_KEY = "family_flowchart_v19";
+    const AUTH_KEY = "family_flowchart_unlocked_v19";
 
     const DEFAULT_TREE = {
       id: "gf-1",
@@ -501,9 +502,59 @@
           parentSpouseId: "gm-1",
           collapsedGroups: {},
           partners: [
+            { id: "old-a-1", name: "Old Aunt", status: "ex" },
             { id: "a-1", name: "Aunt", status: "current" }
           ],
-          children: []
+          children: [
+            {
+              id: "u-old-c-1",
+              name: "Cousin 1 (Old Aunt)",
+              parentSpouseId: "old-a-1",
+              collapsedGroups: {},
+              partners: [],
+              children: []
+            },
+            {
+              id: "u-old-c-2",
+              name: "Cousin 2 (Old Aunt)",
+              parentSpouseId: "old-a-1",
+              collapsedGroups: {},
+              partners: [],
+              children: []
+            },
+            {
+              id: "u-old-c-3",
+              name: "Cousin 3 (Old Aunt)",
+              parentSpouseId: "old-a-1",
+              collapsedGroups: {},
+              partners: [],
+              children: []
+            },
+            {
+              id: "u-cur-c-1",
+              name: "Cousin 1 (Aunt)",
+              parentSpouseId: "a-1",
+              collapsedGroups: {},
+              partners: [],
+              children: []
+            },
+            {
+              id: "u-cur-c-2",
+              name: "Cousin 2 (Aunt)",
+              parentSpouseId: "a-1",
+              collapsedGroups: {},
+              partners: [],
+              children: []
+            },
+            {
+              id: "u-cur-c-3",
+              name: "Cousin 3 (Aunt)",
+              parentSpouseId: "a-1",
+              collapsedGroups: {},
+              partners: [],
+              children: []
+            }
+          ]
         }
       ]
     };
@@ -1080,77 +1131,31 @@
       return block;
     }
 
-    function centerSubgroups(node) {
-      if (!node) return;
-      const childGroups = getOrderedChildGroups(node);
-      if (childGroups.length === 0) return;
-
-      const block = treeContent.querySelector(`.node-block[data-node-id="${node.id}"]`);
-      const parentCard = block ? block.querySelector(`.primary-card[data-node-id="${node.id}"]`) : null;
-      const band = block ? Array.from(block.children).find((el) => el.classList.contains("children-row-band")) : null;
-
-      if (parentCard && band) {
-        const subgroups = Array.from(band.children).filter((el) => el.classList.contains("child-subgroup"));
-        subgroups.forEach((sg) => {
-          sg.style.transform = "translateX(0px)";
-        });
-
-        const contentRect = treeContent.getBoundingClientRect();
-        const parentRect = parentCard.getBoundingClientRect();
-        const parentCenterX = (parentRect.left - contentRect.left) + parentRect.width / 2;
-
-        subgroups.forEach((sg) => {
-          const grpKey = sg.dataset.groupKey;
-          const spId = grpKey === "__solo__" ? null : grpKey;
-          let anchorX = parentCenterX;
-
-          if (spId) {
-            const spCard = block.querySelector(`.person-card.spouse[data-partner-id="${spId}"]`);
-            if (spCard) {
-              const sRect = spCard.getBoundingClientRect();
-              const isEx = (node.partners || []).some((p) => p.id === spId && p.status === "ex");
-              const startX = isEx ? (parentRect.left - contentRect.left) : (parentRect.right - contentRect.left);
-              const endX = isEx ? (sRect.right - contentRect.left) : (sRect.left - contentRect.left);
-              anchorX = (startX + endX) / 2;
-            }
-          }
-
-          const sgRect = sg.getBoundingClientRect();
-          const sgCenterX = (sgRect.left - contentRect.left) + sgRect.width / 2;
-          sg.style.transform = `translateX(${anchorX - sgCenterX}px)`;
-        });
-      }
-
-      (node.children || []).forEach((child) => centerSubgroups(child));
+    function getOwnCoupleCard(block, nodeId) {
+      if (!block) return null;
+      const coupleRow = block.querySelector(":scope > .couple-row");
+      if (!coupleRow) return null;
+      return coupleRow.querySelector(`.primary-card[data-node-id="${nodeId}"]`);
     }
 
-    function ensureLeftBounds() {
-      treeContent.style.paddingLeft = "0px";
-      const contentRect = treeContent.getBoundingClientRect();
-      let minLeft = 0;
+    function getOwnSpouseCard(block, partnerId) {
+      if (!block) return null;
+      const coupleRow = block.querySelector(":scope > .couple-row");
+      if (!coupleRow) return null;
+      return coupleRow.querySelector(`.person-card.spouse[data-partner-id="${partnerId}"]`);
+    }
 
-      treeContent.querySelectorAll(".node-block, .person-card, .outside-actions").forEach((el) => {
-        const r = el.getBoundingClientRect();
-        if (r.width > 0) {
-          const relLeft = r.left - contentRect.left;
-          if (relLeft < minLeft) {
-            minLeft = relLeft;
-          }
-        }
-      });
-
-      if (minLeft < 0) {
-        const neededPad = Math.ceil(Math.abs(minLeft) + 24);
-        treeContent.style.paddingLeft = `${neededPad}px`;
-        centerSubgroups(treeData);
-      }
+    function getChildCardInBand(band, childId) {
+      if (!band) return null;
+      const childBlock = band.querySelector(`.node-block[data-node-id="${childId}"]`);
+      return getOwnCoupleCard(childBlock, childId);
     }
 
     function renderCollapseButtons(node) {
       if (!node) return;
       const childGroups = getOrderedChildGroups(node);
       const block = treeContent.querySelector(`.node-block[data-node-id="${node.id}"]`);
-      const parentCard = block ? block.querySelector(`.primary-card[data-node-id="${node.id}"]`) : null;
+      const parentCard = getOwnCoupleCard(block, node.id);
       const lineColor = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#64748b";
 
       if (parentCard && childGroups.length > 0) {
@@ -1165,7 +1170,7 @@
           let btnY = pRect.bottom - canvasRect.top;
 
           if (grp.spouseId) {
-            const spCard = block.querySelector(`.person-card.spouse[data-partner-id="${grp.spouseId}"]`);
+            const spCard = getOwnSpouseCard(block, grp.spouseId);
             if (spCard) {
               const sRect = spCard.getBoundingClientRect();
               const isEx = (node.partners || []).some((p) => p.id === grp.spouseId && p.status === "ex");
@@ -1200,7 +1205,8 @@
       if (!node) return;
 
       const canvasRect = treeCanvas.getBoundingClientRect();
-      const parentCard = treeContent.querySelector(`.primary-card[data-node-id="${node.id}"]`);
+      const block = treeContent.querySelector(`.node-block[data-node-id="${node.id}"]`);
+      const parentCard = getOwnCoupleCard(block, node.id);
       const lineColor = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#64748b";
 
       const spouseMidpoints = new Map();
@@ -1210,7 +1216,7 @@
         const midY = pRect.top - canvasRect.top + pRect.height / 2;
 
         node.partners.forEach((partner) => {
-          const spCard = treeContent.querySelector(`.person-card.spouse[data-partner-id="${partner.id}"]`);
+          const spCard = getOwnSpouseCard(block, partner.id);
           if (!spCard) return;
           const sRect = spCard.getBoundingClientRect();
           const isEx = partner.status === "ex";
@@ -1238,14 +1244,15 @@
       }
 
       const childGroups = getOrderedChildGroups(node);
-      if (childGroups.length > 0 && parentCard) {
+      const band = block ? block.querySelector(":scope > .children-row-band") : null;
+      if (childGroups.length > 0 && parentCard && band) {
         const pRect = parentCard.getBoundingClientRect();
         const soloOrigin = {
           x: pRect.left - canvasRect.left + pRect.width / 2,
           y: pRect.bottom - canvasRect.top
         };
 
-        childGroups.forEach((grp) => {
+        childGroups.forEach((grp, idx) => {
           const isCollapsed = Boolean((node.collapsedGroups || {})[grp.key]);
           if (isCollapsed) return;
 
@@ -1255,7 +1262,7 @@
 
           const childTargets = [];
           grp.children.forEach((child) => {
-            const childCard = treeContent.querySelector(`.primary-card[data-node-id="${child.id}"]`);
+            const childCard = getChildCardInBand(band, child.id);
             if (childCard) {
               const r = childCard.getBoundingClientRect();
               childTargets.push({
@@ -1268,7 +1275,9 @@
           if (childTargets.length === 0) return;
 
           const minChildTopY = Math.min(...childTargets.map((t) => t.topY));
-          const busY = origin.y + Math.max(22, (minChildTopY - origin.y) * 0.55);
+          const maxBusY = minChildTopY - 12;
+          const desiredBusY = origin.y + Math.max(20, (minChildTopY - origin.y) * 0.5) + idx * 7;
+          const busY = Math.max(origin.y + 8, Math.min(maxBusY, desiredBusY));
 
           const stem = document.createElementNS("http://www.w3.org/2000/svg", "line");
           stem.setAttribute("x1", origin.x);
@@ -1307,14 +1316,14 @@
             connectorsSvg.appendChild(arrow);
           });
         });
-
-        (node.children || []).forEach((child) => drawConnectors(child));
       }
+
+      (node.children || []).forEach((child) => drawConnectors(child));
     }
 
     function updateConnectors() {
       connectorsSvg.innerHTML = "";
-      const width = Math.max(treeContent.scrollWidth + 64, treeCanvas.clientWidth);
+      const width = Math.max(treeContent.scrollWidth + 96, treeCanvas.clientWidth);
       const height = Math.max(treeContent.scrollHeight + 96, treeCanvas.clientHeight);
       connectorsSvg.setAttribute("width", width);
       connectorsSvg.setAttribute("height", height);
@@ -1324,8 +1333,6 @@
     }
 
     function layoutAndRender() {
-      centerSubgroups(treeData);
-      ensureLeftBounds();
       treeCanvas.querySelectorAll(".branch-toggle-btn").forEach((b) => b.remove());
       renderCollapseButtons(treeData);
       updateConnectors();
@@ -1373,7 +1380,7 @@
     });
 
     document.getElementById("reset-btn").addEventListener("click", () => {
-      if (confirm("Reset the flowchart back to Grandfather, Grandmother, Mother, Father, Uncle, and Aunt?")) {
+      if (confirm("Reset the flowchart back to default?")) {
         treeData = cloneDefault();
         saveTree();
         renderTree();
