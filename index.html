@@ -12,7 +12,7 @@
       --accent: #2563eb;
       --accent-hover: #1d4ed8;
       --border: #cbd5e1;
-      --line: #94a3b8;
+      --line: #64748b;
       --related-bg: #dbeafe;
       --related-border: #93c5fd;
       --spouse-bg: #dcfce7;
@@ -122,7 +122,7 @@
     }
 
     /* Main App */
-    #app { display: none; padding: 24px; max-width: 1600px; margin: 0 auto; }
+    #app { display: none; padding: 24px; max-width: 1800px; margin: 0 auto; }
 
     header {
       display: flex;
@@ -153,41 +153,49 @@
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
     .tree-canvas {
+      position: relative;
       overflow-x: auto;
-      padding: 20px 12px 64px;
+      padding: 24px 20px 72px;
       text-align: center;
+      min-height: 320px;
+    }
+
+    #connectors-svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      z-index: 1;
+      overflow: visible;
+    }
+
+    #tree-content {
+      position: relative;
+      z-index: 2;
+      display: inline-block;
     }
 
     /* Flowchart Hierarchy */
     .node-block {
-      display: inline-flex;
+      display: flex;
       flex-direction: column;
-      align-items: center;
-      vertical-align: top;
-      margin: 0 14px;
+      align-items: flex-start;
+      margin: 0 20px;
       position: relative;
     }
 
     .couple-row {
       display: inline-flex;
-      align-items: center;
-      justify-content: center;
+      align-items: flex-start;
+      justify-content: flex-start;
+      gap: 56px;
     }
 
-    .partner-link {
-      display: inline-flex;
-      align-items: center;
-    }
-
-    .link-line {
-      width: 34px;
-      height: 0;
-    }
-    .link-line.current {
-      border-top: 2.5px solid var(--line);
-    }
-    .link-line.ex {
-      border-top: 2.5px dotted var(--line);
+    .partners-column {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      align-items: flex-start;
     }
 
     .person-card {
@@ -261,7 +269,7 @@
     }
     .plus-btn:hover { background: var(--accent-hover); }
 
-    /* Collapse / Expand Button at Bottom Stem of Card */
+    /* Collapse / Expand Button at Bottom Center of Primary Card */
     .branch-toggle-btn {
       position: absolute;
       bottom: -11px;
@@ -321,45 +329,11 @@
       color: var(--accent);
     }
 
-    /* Vertical & Horizontal Flowchart Connectors */
-    .stem-down {
-      width: 0;
-      height: 24px;
-      border-left: 2px solid var(--line);
-      margin-top: 10px;
-    }
-
     .children-group {
       display: flex;
-      justify-content: center;
+      justify-content: flex-start;
       align-items: flex-start;
-      position: relative;
-      padding-top: 20px;
-    }
-
-    .children-group > .node-block::before {
-      content: "";
-      position: absolute;
-      top: -20px;
-      left: 0;
-      right: 0;
-      height: 2px;
-      background: var(--line);
-    }
-
-    .children-group > .node-block:first-child::before { left: 50%; }
-    .children-group > .node-block:last-child::before { right: 50%; }
-    .children-group > .node-block:only-child::before { display: none; }
-
-    .children-group > .node-block::after {
-      content: "";
-      position: absolute;
-      top: -20px;
-      left: 50%;
-      width: 2px;
-      height: 20px;
-      background: var(--line);
-      transform: translateX(-50%);
+      margin-top: 56px;
     }
 
     /* Modal Backdrop & Box */
@@ -431,7 +405,10 @@
       </div>
     </header>
 
-    <div class="tree-canvas" id="tree-root"></div>
+    <div class="tree-canvas" id="tree-canvas">
+      <svg id="connectors-svg"></svg>
+      <div id="tree-content"></div>
+    </div>
   </main>
 
   <!-- Add Partner / Child Modal -->
@@ -446,7 +423,7 @@
         <label for="partner-type">Spouse Type</label>
         <select id="partner-type">
           <option value="current">Current (Solid line)</option>
-          <option value="ex">Ex (Dotted line)</option>
+          <option value="ex">Ex (Dotted line with arrow)</option>
         </select>
       </div>
       <div class="modal-actions">
@@ -473,8 +450,8 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v5";
-    const AUTH_KEY = "family_flowchart_unlocked_v5";
+    const STORAGE_KEY = "family_flowchart_v7";
+    const AUTH_KEY = "family_flowchart_unlocked_v7";
 
     const DEFAULT_TREE = {
       id: "gf-1",
@@ -531,7 +508,9 @@
     const passcodeForm = document.getElementById("passcode-form");
     const passcodeInput = document.getElementById("passcode-input");
     const passcodeError = document.getElementById("passcode-error");
-    const treeRoot = document.getElementById("tree-root");
+    const treeCanvas = document.getElementById("tree-canvas");
+    const connectorsSvg = document.getElementById("connectors-svg");
+    const treeContent = document.getElementById("tree-content");
     const editModeBtn = document.getElementById("edit-mode-btn");
 
     const addModal = document.getElementById("add-modal");
@@ -774,6 +753,7 @@
     function buildPersonCard({
       name,
       role = "related",
+      isPrimary = false,
       showPlus = false,
       nodeId,
       partnerId = null,
@@ -781,7 +761,12 @@
       isCollapsed = false
     }) {
       const card = document.createElement("div");
-      card.className = `person-card ${role}`;
+      card.className = `person-card ${role}${isPrimary ? " primary-card" : ""}`;
+      if (isPrimary) {
+        card.dataset.nodeId = nodeId;
+      } else if (partnerId) {
+        card.dataset.partnerId = partnerId;
+      }
 
       const top = document.createElement("div");
       top.className = "card-top";
@@ -859,6 +844,7 @@
         const toggleBtn = document.createElement("button");
         toggleBtn.type = "button";
         toggleBtn.className = "branch-toggle-btn";
+        toggleBtn.dataset.toggleFor = nodeId;
         toggleBtn.title = isCollapsed ? "Expand children" : "Collapse children";
         toggleBtn.textContent = isCollapsed ? "+" : "-";
         toggleBtn.addEventListener("click", (e) => {
@@ -874,6 +860,7 @@
     function renderNode(node) {
       const block = document.createElement("div");
       block.className = "node-block";
+      block.dataset.nodeId = node.id;
 
       const coupleRow = document.createElement("div");
       coupleRow.className = "couple-row";
@@ -885,6 +872,7 @@
         buildPersonCard({
           name: node.name,
           role: "related",
+          isPrimary: true,
           showPlus: true,
           nodeId: node.id,
           hasChildren,
@@ -892,36 +880,31 @@
         })
       );
 
-      (node.partners || []).forEach((partner) => {
-        const linkWrapper = document.createElement("div");
-        linkWrapper.className = "partner-link";
+      if (Array.isArray(node.partners) && node.partners.length > 0) {
+        const partnersCol = document.createElement("div");
+        partnersCol.className = "partners-column";
 
-        const line = document.createElement("div");
-        line.className = `link-line ${partner.status === "ex" ? "ex" : "current"}`;
-        linkWrapper.appendChild(line);
+        node.partners.forEach((partner) => {
+          partnersCol.appendChild(
+            buildPersonCard({
+              name: partner.name,
+              role: "spouse",
+              isPrimary: false,
+              showPlus: false,
+              nodeId: node.id,
+              partnerId: partner.id,
+              hasChildren: false,
+              isCollapsed: false
+            })
+          );
+        });
 
-        linkWrapper.appendChild(
-          buildPersonCard({
-            name: partner.name,
-            role: "spouse",
-            showPlus: false,
-            nodeId: node.id,
-            partnerId: partner.id,
-            hasChildren: false,
-            isCollapsed: false
-          })
-        );
-
-        coupleRow.appendChild(linkWrapper);
-      });
+        coupleRow.appendChild(partnersCol);
+      }
 
       block.appendChild(coupleRow);
 
       if (hasChildren && !isCollapsed) {
-        const stem = document.createElement("div");
-        stem.className = "stem-down";
-        block.appendChild(stem);
-
         const childrenGroup = document.createElement("div");
         childrenGroup.className = "children-group";
 
@@ -935,10 +918,138 @@
       return block;
     }
 
-    function renderTree() {
-      treeRoot.innerHTML = "";
-      treeRoot.appendChild(renderNode(treeData));
+    function drawConnectors(node) {
+      if (!node) return;
+
+      const canvasRect = treeCanvas.getBoundingClientRect();
+      const parentCard = treeContent.querySelector(`.primary-card[data-node-id="${node.id}"]`);
+      const lineColor = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#64748b";
+
+      if (parentCard && Array.isArray(node.partners) && node.partners.length > 0) {
+        const pRect = parentCard.getBoundingClientRect();
+        const startX = pRect.right - canvasRect.left;
+        const startY = pRect.top - canvasRect.top + pRect.height / 2;
+
+        node.partners.forEach((partner) => {
+          const spCard = treeContent.querySelector(`.person-card.spouse[data-partner-id="${partner.id}"]`);
+          if (!spCard) return;
+          const sRect = spCard.getBoundingClientRect();
+          const isEx = partner.status === "ex";
+          const endX = sRect.left - canvasRect.left - (isEx ? 2 : 0);
+          const endY = sRect.top - canvasRect.top + sRect.height / 2;
+
+          // Route directly from main person's right edge to each partner's left edge
+          const midX = startX + 18;
+          const d = `M ${startX} ${startY} L ${midX} ${startY} L ${midX} ${endY} L ${endX} ${endY}`;
+
+          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("d", d);
+          path.setAttribute("fill", "none");
+          path.setAttribute("stroke", lineColor);
+          path.setAttribute("stroke-width", "2.5");
+          if (isEx) {
+            path.setAttribute("stroke-dasharray", "3 4");
+          }
+          connectorsSvg.appendChild(path);
+
+          if (isEx) {
+            const tipX = sRect.left - canvasRect.left;
+            const arrow = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+            arrow.setAttribute("points", `${tipX - 7},${endY - 5} ${tipX - 7},${endY + 5} ${tipX},${endY}`);
+            arrow.setAttribute("fill", lineColor);
+            connectorsSvg.appendChild(arrow);
+          }
+        });
+      }
+
+      if (Array.isArray(node.children) && node.children.length > 0 && !node.collapsed && parentCard) {
+        const toggleBtn = treeContent.querySelector(`.branch-toggle-btn[data-toggle-for="${node.id}"]`);
+        const parentRect = parentCard.getBoundingClientRect();
+        const parentCenterX = parentRect.left - canvasRect.left + parentRect.width / 2;
+        const startY = toggleBtn
+          ? toggleBtn.getBoundingClientRect().bottom - canvasRect.top
+          : parentRect.bottom - canvasRect.top;
+
+        const childTargets = [];
+        for (const child of node.children) {
+          const childCard = treeContent.querySelector(`.primary-card[data-node-id="${child.id}"]`);
+          if (childCard) {
+            const r = childCard.getBoundingClientRect();
+            childTargets.push({
+              x: r.left - canvasRect.left + r.width / 2,
+              topY: r.top - canvasRect.top
+            });
+          }
+        }
+
+        if (childTargets.length > 0) {
+          const minChildTopY = Math.min(...childTargets.map((t) => t.topY));
+          const busY = startY + (minChildTopY - startY) * 0.52;
+
+          const stem = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          stem.setAttribute("x1", parentCenterX);
+          stem.setAttribute("y1", startY);
+          stem.setAttribute("x2", parentCenterX);
+          stem.setAttribute("y2", busY);
+          stem.setAttribute("stroke", lineColor);
+          stem.setAttribute("stroke-width", "2");
+          connectorsSvg.appendChild(stem);
+
+          const xs = [parentCenterX, ...childTargets.map((t) => t.x)];
+          const bus = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          bus.setAttribute("x1", Math.min(...xs));
+          bus.setAttribute("y1", busY);
+          bus.setAttribute("x2", Math.max(...xs));
+          bus.setAttribute("y2", busY);
+          bus.setAttribute("stroke", lineColor);
+          bus.setAttribute("stroke-width", "2");
+          connectorsSvg.appendChild(bus);
+
+          childTargets.forEach((target) => {
+            const drop = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            drop.setAttribute("x1", target.x);
+            drop.setAttribute("y1", busY);
+            drop.setAttribute("x2", target.x);
+            drop.setAttribute("y2", target.topY - 2);
+            drop.setAttribute("stroke", lineColor);
+            drop.setAttribute("stroke-width", "2");
+            connectorsSvg.appendChild(drop);
+
+            const arrow = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+            const tipY = target.topY - 1;
+            const baseY = tipY - 7;
+            arrow.setAttribute("points", `${target.x - 5},${baseY} ${target.x + 5},${baseY} ${target.x},${tipY}`);
+            arrow.setAttribute("fill", lineColor);
+            connectorsSvg.appendChild(arrow);
+          });
+        }
+
+        node.children.forEach((child) => drawConnectors(child));
+      }
     }
+
+    function updateConnectors() {
+      connectorsSvg.innerHTML = "";
+      const width = Math.max(treeContent.scrollWidth + 40, treeCanvas.clientWidth);
+      const height = Math.max(treeContent.scrollHeight + 96, treeCanvas.clientHeight);
+      connectorsSvg.setAttribute("width", width);
+      connectorsSvg.setAttribute("height", height);
+      connectorsSvg.style.width = `${width}px`;
+      connectorsSvg.style.height = `${height}px`;
+      drawConnectors(treeData);
+    }
+
+    function renderTree() {
+      treeContent.innerHTML = "";
+      treeContent.appendChild(renderNode(treeData));
+      requestAnimationFrame(updateConnectors);
+    }
+
+    window.addEventListener("resize", () => {
+      if (appEl.style.display !== "none") {
+        requestAnimationFrame(updateConnectors);
+      }
+    });
 
     document.getElementById("export-btn").addEventListener("click", () => {
       const blob = new Blob([JSON.stringify(treeData, null, 2)], { type: "application/json" });
