@@ -178,8 +178,8 @@
       position: relative;
       border-radius: 10px;
       padding: 12px 14px;
-      min-width: 175px;
-      max-width: 220px;
+      min-width: 185px;
+      max-width: 230px;
       box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
       text-align: left;
     }
@@ -230,6 +230,12 @@
       border: 1px solid rgba(15, 23, 42, 0.14);
     }
     .icon-btn:hover { background: #ffffff; }
+
+    .del-btn:hover {
+      background: #fee2e2;
+      color: #991b1b;
+      border-color: #fca5a5;
+    }
 
     .plus-btn {
       background: var(--accent);
@@ -421,8 +427,8 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v3";
-    const AUTH_KEY = "family_flowchart_unlocked_v3";
+    const STORAGE_KEY = "family_flowchart_v4";
+    const AUTH_KEY = "family_flowchart_unlocked_v4";
 
     const DEFAULT_TREE = {
       id: "gf-1",
@@ -537,6 +543,53 @@
         if (match) return match;
       }
       return null;
+    }
+
+    function removeChildNode(parent, childId) {
+      if (!parent || !Array.isArray(parent.children)) return false;
+      const idx = parent.children.findIndex((c) => c.id === childId);
+      if (idx !== -1) {
+        parent.children.splice(idx, 1);
+        return true;
+      }
+      for (const child of parent.children) {
+        if (removeChildNode(child, childId)) return true;
+      }
+      return false;
+    }
+
+    function handleDelete({ nodeId, partnerId = null, name }) {
+      closeAllMenus();
+      if (partnerId) {
+        if (!confirm(`Remove spouse "${name}"?`)) return;
+        const node = findNode(treeData, nodeId);
+        if (node && Array.isArray(node.partners)) {
+          node.partners = node.partners.filter((p) => p.id !== partnerId);
+          saveTree();
+          renderTree();
+        }
+        return;
+      }
+
+      if (treeData.id === nodeId) {
+        if (!confirm(`Remove root person "${name}" and any children under them?`)) return;
+        if (treeData.children && treeData.children.length > 0) {
+          const nextRoot = treeData.children[0];
+          nextRoot.children = [...(nextRoot.children || []), ...treeData.children.slice(1)];
+          treeData = nextRoot;
+        } else {
+          treeData = cloneDefault();
+        }
+        saveTree();
+        renderTree();
+        return;
+      }
+
+      if (!confirm(`Remove "${name}" and any descendants below them?`)) return;
+      if (removeChildNode(treeData, nodeId)) {
+        saveTree();
+        renderTree();
+      }
     }
 
     function closeAllMenus() {
@@ -668,6 +721,14 @@
         );
       });
       actions.appendChild(editBtn);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "icon-btn del-btn";
+      delBtn.title = "Delete";
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", () => handleDelete({ nodeId, partnerId, name }));
+      actions.appendChild(delBtn);
 
       if (showPlus) {
         const plusBtn = document.createElement("button");
