@@ -155,7 +155,7 @@
     .tree-canvas {
       position: relative;
       overflow-x: auto;
-      padding: 24px 20px 72px;
+      padding: 28px 24px 72px;
       text-align: center;
       min-height: 320px;
     }
@@ -180,22 +180,22 @@
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      margin: 0 20px;
+      margin: 0 22px;
       position: relative;
     }
 
     .couple-row {
       display: inline-flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: flex-start;
-      gap: 56px;
+      gap: 64px;
     }
 
-    .partners-column {
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-      align-items: flex-start;
+    .partners-row {
+      display: inline-flex;
+      flex-direction: row;
+      gap: 64px;
+      align-items: center;
     }
 
     .card-slot {
@@ -339,8 +339,8 @@
     }
 
     .children-group {
-      display: flex;
-      justify-content: flex-start;
+      display: inline-flex;
+      justify-content: center;
       align-items: flex-start;
       margin-top: 56px;
     }
@@ -459,8 +459,8 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v8";
-    const AUTH_KEY = "family_flowchart_unlocked_v8";
+    const STORAGE_KEY = "family_flowchart_v9";
+    const AUTH_KEY = "family_flowchart_unlocked_v9";
 
     const DEFAULT_TREE = {
       id: "gf-1",
@@ -890,11 +890,11 @@
       );
 
       if (Array.isArray(node.partners) && node.partners.length > 0) {
-        const partnersCol = document.createElement("div");
-        partnersCol.className = "partners-column";
+        const partnersRow = document.createElement("div");
+        partnersRow.className = "partners-row";
 
         node.partners.forEach((partner) => {
-          partnersCol.appendChild(
+          partnersRow.appendChild(
             buildCardSlot({
               name: partner.name,
               role: "spouse",
@@ -908,7 +908,7 @@
           );
         });
 
-        coupleRow.appendChild(partnersCol);
+        coupleRow.appendChild(partnersRow);
       }
 
       block.appendChild(coupleRow);
@@ -927,6 +927,54 @@
       return block;
     }
 
+    function centerChildrenGroups(node) {
+      if (!node || !Array.isArray(node.children) || node.children.length === 0 || node.collapsed) {
+        return;
+      }
+
+      node.children.forEach((child) => centerChildrenGroups(child));
+
+      const block = treeContent.querySelector(`.node-block[data-node-id="${node.id}"]`);
+      const parentCard = block ? block.querySelector(`.primary-card[data-node-id="${node.id}"]`) : null;
+      const childrenGroup = block ? Array.from(block.children).find((el) => el.classList.contains("children-group")) : null;
+
+      if (!parentCard || !childrenGroup) return;
+
+      childrenGroup.style.transform = "translateX(0px)";
+
+      const contentRect = treeContent.getBoundingClientRect();
+      const parentRect = parentCard.getBoundingClientRect();
+      const groupRect = childrenGroup.getBoundingClientRect();
+
+      const parentCenterX = (parentRect.left - contentRect.left) + parentRect.width / 2;
+      const groupCenterX = (groupRect.left - contentRect.left) + groupRect.width / 2;
+      const deltaX = parentCenterX - groupCenterX;
+
+      childrenGroup.style.transform = `translateX(${deltaX}px)`;
+    }
+
+    function ensureLeftBounds() {
+      treeContent.style.paddingLeft = "0px";
+      const contentRect = treeContent.getBoundingClientRect();
+      let minLeft = 0;
+
+      treeContent.querySelectorAll(".node-block, .person-card, .outside-actions").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0) {
+          const relLeft = r.left - contentRect.left;
+          if (relLeft < minLeft) {
+            minLeft = relLeft;
+          }
+        }
+      });
+
+      if (minLeft < 0) {
+        const neededPad = Math.ceil(Math.abs(minLeft) + 24);
+        treeContent.style.paddingLeft = `${neededPad}px`;
+        centerChildrenGroups(treeData);
+      }
+    }
+
     function drawConnectors(node) {
       if (!node) return;
 
@@ -934,6 +982,7 @@
       const parentCard = treeContent.querySelector(`.primary-card[data-node-id="${node.id}"]`);
       const lineColor = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#64748b";
 
+      // Straight horizontal lines from main person to each partner (no bends)
       if (parentCard && Array.isArray(node.partners) && node.partners.length > 0) {
         const pRect = parentCard.getBoundingClientRect();
         const startX = pRect.right - canvasRect.left;
@@ -944,32 +993,31 @@
           if (!spCard) return;
           const sRect = spCard.getBoundingClientRect();
           const isEx = partner.status === "ex";
-          const endX = sRect.left - canvasRect.left - (isEx ? 2 : 0);
-          const endY = sRect.top - canvasRect.top + sRect.height / 2;
+          const tipX = sRect.left - canvasRect.left;
+          const endX = isEx ? tipX - 7 : tipX;
 
-          const midX = startX + 18;
-          const d = `M ${startX} ${startY} L ${midX} ${startY} L ${midX} ${endY} L ${endX} ${endY}`;
-
-          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-          path.setAttribute("d", d);
-          path.setAttribute("fill", "none");
-          path.setAttribute("stroke", lineColor);
-          path.setAttribute("stroke-width", "2.5");
+          const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          line.setAttribute("x1", startX);
+          line.setAttribute("y1", startY);
+          line.setAttribute("x2", endX);
+          line.setAttribute("y2", startY);
+          line.setAttribute("stroke", lineColor);
+          line.setAttribute("stroke-width", "2.5");
           if (isEx) {
-            path.setAttribute("stroke-dasharray", "3 4");
+            line.setAttribute("stroke-dasharray", "3 4");
           }
-          connectorsSvg.appendChild(path);
+          connectorsSvg.appendChild(line);
 
           if (isEx) {
-            const tipX = sRect.left - canvasRect.left;
             const arrow = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
-            arrow.setAttribute("points", `${tipX - 7},${endY - 5} ${tipX - 7},${endY + 5} ${tipX},${endY}`);
+            arrow.setAttribute("points", `${tipX - 7},${startY - 5} ${tipX - 7},${startY + 5} ${tipX},${startY}`);
             arrow.setAttribute("fill", lineColor);
             connectorsSvg.appendChild(arrow);
           }
         });
       }
 
+      // Parent-to-child connector landing squarely on each child's primary box
       if (Array.isArray(node.children) && node.children.length > 0 && !node.collapsed && parentCard) {
         const toggleBtn = treeContent.querySelector(`.branch-toggle-btn[data-toggle-for="${node.id}"]`);
         const parentRect = parentCard.getBoundingClientRect();
@@ -1018,7 +1066,7 @@
             drop.setAttribute("x1", target.x);
             drop.setAttribute("y1", busY);
             drop.setAttribute("x2", target.x);
-            drop.setAttribute("y2", target.topY - 2);
+            drop.setAttribute("y2", target.topY - 7);
             drop.setAttribute("stroke", lineColor);
             drop.setAttribute("stroke-width", "2");
             connectorsSvg.appendChild(drop);
@@ -1038,7 +1086,7 @@
 
     function updateConnectors() {
       connectorsSvg.innerHTML = "";
-      const width = Math.max(treeContent.scrollWidth + 40, treeCanvas.clientWidth);
+      const width = Math.max(treeContent.scrollWidth + 64, treeCanvas.clientWidth);
       const height = Math.max(treeContent.scrollHeight + 96, treeCanvas.clientHeight);
       connectorsSvg.setAttribute("width", width);
       connectorsSvg.setAttribute("height", height);
@@ -1047,15 +1095,21 @@
       drawConnectors(treeData);
     }
 
+    function layoutAndRender() {
+      centerChildrenGroups(treeData);
+      ensureLeftBounds();
+      updateConnectors();
+    }
+
     function renderTree() {
       treeContent.innerHTML = "";
       treeContent.appendChild(renderNode(treeData));
-      requestAnimationFrame(updateConnectors);
+      requestAnimationFrame(layoutAndRender);
     }
 
     window.addEventListener("resize", () => {
       if (appEl.style.display !== "none") {
-        requestAnimationFrame(updateConnectors);
+        requestAnimationFrame(layoutAndRender);
       }
     });
 
