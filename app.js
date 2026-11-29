@@ -114,6 +114,8 @@ let panStartY = 0;
 let panOriginX = 0;
 let panOriginY = 0;
 let activeCardDrag = null;
+const activeTouchPoints = new Map();
+let activePinch = null;
 let dragLayoutPending = false;
 
 const treeCanvas = document.getElementById("tree-canvas");
@@ -218,10 +220,25 @@ window.addEventListener("keyup", (e) => {
 
 treeCanvas.addEventListener("pointerdown", (e) => {
   const panActive = isPanMode || isSpaceHeldPan;
-  const allowDrag = panActive && (e.button === 0 || e.pointerType === "touch");
+  const isTouch = e.pointerType === "touch";
+  const interactiveTarget = e.target.closest("button, input, select, .add-menu");
+
+  if (isTouch && !interactiveTarget) {
+    activeTouchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activeTouchPoints.size >= 2) {
+      beginTouchPinch();
+      e.preventDefault();
+      return;
+    }
+  }
+
+  const touchCanvasPan = e.pointerType === "touch"
+    && !panActive
+    && !e.target.closest(".person-card, button, input, select, .add-menu");
+  const allowDrag = (panActive && (e.button === 0 || e.pointerType === "touch")) || touchCanvasPan;
   const allowMiddleDrag = e.pointerType === "mouse" && e.button === 1;
   if (!e.isPrimary || (!allowDrag && !allowMiddleDrag)) return;
-  if (e.target.closest("button, input, select, .add-menu")) return;
+  if (interactiveTarget) return;
 
   isDraggingPan = true;
   panPointerId = e.pointerId;
@@ -235,6 +252,14 @@ treeCanvas.addEventListener("pointerdown", (e) => {
 });
 
 window.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch" && activeTouchPoints.has(e.pointerId)) {
+    activeTouchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activeTouchPoints.size >= 2 && activePinch) {
+      updateTouchPinch();
+      return;
+    }
+  }
+
   if (!isDraggingPan || e.pointerId !== panPointerId) return;
   panX = panOriginX + (e.clientX - panStartX);
   panY = panOriginY + (e.clientY - panStartY);
@@ -248,8 +273,76 @@ function endCanvasPan(e) {
   treeCanvas.classList.remove("panning");
 }
 
-window.addEventListener("pointerup", endCanvasPan);
-window.addEventListener("pointercancel", endCanvasPan);
+function touchGeometry() {
+  const points = Array.from(activeTouchPoints.values()).slice(0, 2);
+  if (points.length < 2) return null;
+  const [first, second] = points;
+  return {
+    distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+    midpointX: (first.x + second.x) / 2,
+    midpointY: (first.y + second.y) / 2
+  };
+}
+
+function beginTouchPinch() {
+  const geometry = touchGeometry();
+  if (!geometry) return;
+
+  if (activeCardDrag) cancelCardDrag();
+  isDraggingPan = false;
+  panPointerId = null;
+  treeCanvas.classList.remove("panning");
+  activePinch = {
+    distance: geometry.distance,
+    scale: zoomScale,
+    stageX: (geometry.midpointX - panX) / zoomScale,
+    stageY: (geometry.midpointY - panY) / zoomScale
+  };
+
+  for (const pointerId of activeTouchPoints.keys()) {
+    if (!treeCanvas.hasPointerCapture(pointerId)) treeCanvas.setPointerCapture(pointerId);
+  }
+}
+
+function updateTouchPinch() {
+  const geometry = touchGeometry();
+  if (!geometry || !activePinch) return;
+
+  zoomScale = Math.min(2.5, Math.max(0.25, activePinch.scale * geometry.distance / activePinch.distance));
+  panX = geometry.midpointX - activePinch.stageX * zoomScale;
+  panY = geometry.midpointY - activePinch.stageY * zoomScale;
+  renderStageTransform();
+}
+
+function resumeSingleTouchPan(pointerId, point) {
+  activePinch = null;
+  isDraggingPan = true;
+  panPointerId = pointerId;
+  panStartX = point.x;
+  panStartY = point.y;
+  panOriginX = panX;
+  panOriginY = panY;
+  treeCanvas.classList.add("panning");
+  if (!treeCanvas.hasPointerCapture(pointerId)) treeCanvas.setPointerCapture(pointerId);
+}
+
+function endCanvasPointer(e) {
+  if (e.pointerType === "touch" && activeTouchPoints.has(e.pointerId)) {
+    activeTouchPoints.delete(e.pointerId);
+    if (activeTouchPoints.size >= 2) {
+      beginTouchPinch();
+    } else if (activeTouchPoints.size === 1 && activePinch) {
+      const [pointerId, point] = activeTouchPoints.entries().next().value;
+      resumeSingleTouchPan(pointerId, point);
+    } else {
+      activePinch = null;
+    }
+  }
+  endCanvasPan(e);
+}
+
+window.addEventListener("pointerup", endCanvasPointer);
+window.addEventListener("pointercancel", endCanvasPointer);
 
 function applyZoom(newScale, anchorClientX = null, anchorClientY = null) {
   const prevScale = zoomScale;
@@ -416,6 +509,19 @@ function endCardDrag(e) {
     saveTree();
   } else {
     drag.slot.style.setProperty("--horizontal-offset", `${drag.startOffset}px`);
+  }
+  layoutAndRender();
+}
+
+function cancelCardDrag() {
+  if (!activeCardDrag) return;
+  const drag = activeCardDrag;
+  activeCardDrag = null;
+  drag.card.classList.remove("dragging");
+  drag.slot.classList.remove("dragging");
+  drag.slot.style.setProperty("--horizontal-offset", `${drag.startOffset}px`);
+  if (drag.card.hasPointerCapture(drag.pointerId)) {
+    drag.card.releasePointerCapture(drag.pointerId);
   }
   layoutAndRender();
 }

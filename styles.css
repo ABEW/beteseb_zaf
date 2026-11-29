@@ -479,7 +479,11 @@ button {
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 
 .import-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 7px 11px;
+  border: 1px solid var(--border);
   border-radius: 8px;
   cursor: pointer;
   font-size: 0.85rem;
@@ -568,6 +572,7 @@ button {
 
   .tree-canvas {
     padding: 136px 16px calc(88px + env(safe-area-inset-bottom));
+    touch-action: none;
   }
 
   .outside-actions {
@@ -607,5 +612,11 @@ button {
   input,
   select {
     min-height: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  .tree-canvas {
+    touch-action: none;
   }
 }
