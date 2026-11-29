@@ -277,12 +277,9 @@
     }
     .outside-plus-btn:hover { background: var(--accent-hover); }
 
-    /* Collapse / Expand Button at Bottom Center of Primary Card */
+    /* Collapse / Expand Button on Spouse Connection Line */
     .branch-toggle-btn {
       position: absolute;
-      bottom: -11px;
-      left: 50%;
-      transform: translateX(-50%);
       width: 22px;
       height: 22px;
       padding: 0;
@@ -296,8 +293,8 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      z-index: 10;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+      z-index: 15;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
     }
     .branch-toggle-btn:hover {
       background: #eff6ff;
@@ -338,11 +335,18 @@
       color: var(--accent);
     }
 
-    .children-group {
+    .children-row-band {
       display: inline-flex;
       justify-content: center;
       align-items: flex-start;
       margin-top: 56px;
+      gap: 24px;
+    }
+
+    .child-subgroup {
+      display: inline-flex;
+      justify-content: center;
+      align-items: flex-start;
     }
 
     /* Modal Backdrop & Box */
@@ -420,7 +424,7 @@
     </div>
   </main>
 
-  <!-- Add Partner / Child Modal -->
+  <!-- Add Spouse / Child Modal -->
   <div class="modal-backdrop" id="add-modal">
     <form class="modal-box" id="add-form">
       <h2 id="add-modal-title" style="margin:0 0 14px;font-size:1.15rem;">Add</h2>
@@ -435,6 +439,10 @@
           <option value="ex">Ex (Dotted line)</option>
         </select>
       </div>
+      <div class="field" id="child-spouse-field" style="display:none;">
+        <label for="child-spouse-select">With Spouse</label>
+        <select id="child-spouse-select"></select>
+      </div>
       <div class="modal-actions">
         <button type="button" class="btn-ghost" id="cancel-add">Cancel</button>
         <button type="submit" class="btn-primary" style="width:auto;padding:8px 14px;">Save</button>
@@ -442,13 +450,17 @@
     </form>
   </div>
 
-  <!-- Edit Name Modal -->
+  <!-- Edit Person / Child Modal -->
   <div class="modal-backdrop" id="edit-modal">
     <form class="modal-box" id="edit-form">
-      <h2 style="margin:0 0 14px;font-size:1.15rem;">Edit Name</h2>
+      <h2 style="margin:0 0 14px;font-size:1.15rem;">Edit</h2>
       <div class="field">
         <label for="edit-name">Name</label>
         <input type="text" id="edit-name" required />
+      </div>
+      <div class="field" id="edit-child-spouse-field" style="display:none;">
+        <label for="edit-child-spouse-select">With Spouse</label>
+        <select id="edit-child-spouse-select"></select>
       </div>
       <div class="modal-actions">
         <button type="button" class="btn-ghost" id="cancel-edit">Cancel</button>
@@ -459,13 +471,13 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v11";
-    const AUTH_KEY = "family_flowchart_unlocked_v11";
+    const STORAGE_KEY = "family_flowchart_v12";
+    const AUTH_KEY = "family_flowchart_unlocked_v12";
 
     const DEFAULT_TREE = {
       id: "gf-1",
       name: "Grandfather",
-      collapsed: false,
+      collapsedGroups: {},
       partners: [
         { id: "gm-1", name: "Grandmother", status: "current" }
       ],
@@ -473,7 +485,8 @@
         {
           id: "m-1",
           name: "Mother",
-          collapsed: false,
+          parentSpouseId: "gm-1",
+          collapsedGroups: {},
           partners: [
             { id: "f-1", name: "Father", status: "current" }
           ],
@@ -482,7 +495,8 @@
         {
           id: "u-1",
           name: "Uncle",
-          collapsed: false,
+          parentSpouseId: "gm-1",
+          collapsedGroups: {},
           partners: [
             { id: "a-1", name: "Aunt", status: "current" }
           ],
@@ -528,10 +542,14 @@
     const addNameInput = document.getElementById("add-name");
     const partnerTypeField = document.getElementById("partner-type-field");
     const partnerTypeSelect = document.getElementById("partner-type");
+    const childSpouseField = document.getElementById("child-spouse-field");
+    const childSpouseSelect = document.getElementById("child-spouse-select");
 
     const editModal = document.getElementById("edit-modal");
     const editForm = document.getElementById("edit-form");
     const editNameInput = document.getElementById("edit-name");
+    const editChildSpouseField = document.getElementById("edit-child-spouse-field");
+    const editChildSpouseSelect = document.getElementById("edit-child-spouse-select");
 
     function updateEditModeButton() {
       editModeBtn.textContent = isEditingMode ? "Done" : "Edit";
@@ -599,6 +617,16 @@
       return null;
     }
 
+    function findParentOfNode(current, targetId, parent = null) {
+      if (!current) return null;
+      if (current.id === targetId) return parent;
+      for (const child of current.children || []) {
+        const found = findParentOfNode(child, targetId, current);
+        if (found) return found;
+      }
+      return null;
+    }
+
     function removeChildNode(parent, childId) {
       if (!parent || !Array.isArray(parent.children)) return false;
       const idx = parent.children.findIndex((c) => c.id === childId);
@@ -619,6 +647,14 @@
         const node = findNode(treeData, nodeId);
         if (node && Array.isArray(node.partners)) {
           node.partners = node.partners.filter((p) => p.id !== partnerId);
+          (node.children || []).forEach((ch) => {
+            if (ch.parentSpouseId === partnerId) {
+              ch.parentSpouseId = null;
+            }
+          });
+          if (node.collapsedGroups) {
+            delete node.collapsedGroups[partnerId];
+          }
           saveTree();
           renderTree();
         }
@@ -646,11 +682,17 @@
       }
     }
 
-    function toggleCollapse(nodeId) {
+    function groupKey(spouseId) {
+      return spouseId || "__solo__";
+    }
+
+    function toggleGroupCollapse(nodeId, spouseId) {
       closeAllMenus();
       const node = findNode(treeData, nodeId);
       if (!node) return;
-      node.collapsed = !node.collapsed;
+      node.collapsedGroups = node.collapsedGroups || {};
+      const k = groupKey(spouseId);
+      node.collapsedGroups[k] = !node.collapsedGroups[k];
       saveTree();
       renderTree();
     }
@@ -665,17 +707,44 @@
       }
     });
 
+    function populateSpouseOptions(selectEl, parentNode, selectedSpouseId = null) {
+      selectEl.innerHTML = "";
+      const soloOpt = document.createElement("option");
+      soloOpt.value = "";
+      soloOpt.textContent = "None (Solo / Unassigned)";
+      selectEl.appendChild(soloOpt);
+
+      (parentNode.partners || []).forEach((sp) => {
+        const opt = document.createElement("option");
+        opt.value = sp.id;
+        const labelStatus = sp.status === "ex" ? "Ex" : "Current";
+        opt.textContent = `${sp.name} (${labelStatus})`;
+        selectEl.appendChild(opt);
+      });
+
+      selectEl.value = selectedSpouseId || "";
+    }
+
     function openAddModal(mode, targetId) {
       closeAllMenus();
+      const target = findNode(treeData, targetId);
+      if (!target) return;
+
       pendingAdd = { mode, targetId };
       addForm.reset();
+
       if (mode === "partner") {
         addModalTitle.textContent = "Add Spouse";
         partnerTypeField.style.display = "block";
+        childSpouseField.style.display = "none";
       } else {
         addModalTitle.textContent = "Add Child";
         partnerTypeField.style.display = "none";
+        childSpouseField.style.display = "block";
+        const defaultSpouse = (target.partners || []).find((p) => p.status !== "ex") || (target.partners || [])[0] || null;
+        populateSpouseOptions(childSpouseSelect, target, defaultSpouse ? defaultSpouse.id : "");
       }
+
       addModal.classList.add("open");
       addNameInput.focus();
     }
@@ -706,12 +775,15 @@
           status: partnerTypeSelect.value
         });
       } else {
+        const chosenSpouseId = childSpouseSelect.value || null;
         target.children = target.children || [];
-        target.collapsed = false;
+        target.collapsedGroups = target.collapsedGroups || {};
+        target.collapsedGroups[groupKey(chosenSpouseId)] = false;
         target.children.push({
           id,
           name,
-          collapsed: false,
+          parentSpouseId: chosenSpouseId,
+          collapsedGroups: {},
           partners: [],
           children: []
         });
@@ -726,6 +798,20 @@
       closeAllMenus();
       pendingEdit = info;
       editNameInput.value = currentName;
+
+      if (info.kind === "node") {
+        const parentNode = findParentOfNode(treeData, info.nodeId);
+        const childNode = findNode(treeData, info.nodeId);
+        if (parentNode && childNode) {
+          editChildSpouseField.style.display = "block";
+          populateSpouseOptions(editChildSpouseSelect, parentNode, childNode.parentSpouseId || "");
+        } else {
+          editChildSpouseField.style.display = "none";
+        }
+      } else {
+        editChildSpouseField.style.display = "none";
+      }
+
       editModal.classList.add("open");
       editNameInput.focus();
       editNameInput.select();
@@ -749,6 +835,13 @@
 
       if (pendingEdit.kind === "node") {
         node.name = name;
+        const parentNode = findParentOfNode(treeData, pendingEdit.nodeId);
+        if (parentNode) {
+          const newSpouseId = editChildSpouseSelect.value || null;
+          node.parentSpouseId = newSpouseId;
+          parentNode.collapsedGroups = parentNode.collapsedGroups || {};
+          parentNode.collapsedGroups[groupKey(newSpouseId)] = false;
+        }
       } else if (pendingEdit.kind === "partner") {
         const partner = (node.partners || []).find((p) => p.id === pendingEdit.partnerId);
         if (partner) partner.name = name;
@@ -765,15 +858,13 @@
       isPrimary = false,
       showPlus = false,
       nodeId,
-      partnerId = null,
-      hasChildren = false,
-      isCollapsed = false
+      partnerId = null
     }) {
       const slot = document.createElement("div");
       slot.className = "card-slot";
 
       const card = document.createElement("div");
-      card.className = `person-card ${role}${isPrimary ? " primary-card" : ""}${hasChildren ? " has-toggle" : ""}`;
+      card.className = `person-card ${role}${isPrimary ? " primary-card" : ""}`;
       if (isPrimary) {
         card.dataset.nodeId = nodeId;
       } else if (partnerId) {
@@ -785,20 +876,6 @@
       nameEl.textContent = name;
       card.appendChild(nameEl);
 
-      if (hasChildren) {
-        const toggleBtn = document.createElement("button");
-        toggleBtn.type = "button";
-        toggleBtn.className = "branch-toggle-btn";
-        toggleBtn.dataset.toggleFor = nodeId;
-        toggleBtn.title = isCollapsed ? "Expand children" : "Collapse children";
-        toggleBtn.textContent = isCollapsed ? "+" : "-";
-        toggleBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          toggleCollapse(nodeId);
-        });
-        card.appendChild(toggleBtn);
-      }
-
       slot.appendChild(card);
 
       if (isEditingMode) {
@@ -808,7 +885,7 @@
         const editBtn = document.createElement("button");
         editBtn.type = "button";
         editBtn.className = "outside-btn";
-        editBtn.title = "Edit name";
+        editBtn.title = "Edit";
         editBtn.textContent = "✎";
         editBtn.addEventListener("click", () => {
           openEditModal(
@@ -866,6 +943,40 @@
       return slot;
     }
 
+    function getOrderedChildGroups(node) {
+      const children = Array.isArray(node.children) ? node.children : [];
+      if (children.length === 0) return [];
+
+      const validPartnerIds = new Set((node.partners || []).map((p) => p.id));
+      const groupsMap = new Map();
+
+      children.forEach((child) => {
+        const spId = child.parentSpouseId && validPartnerIds.has(child.parentSpouseId)
+          ? child.parentSpouseId
+          : null;
+        const key = groupKey(spId);
+        if (!groupsMap.has(key)) {
+          groupsMap.set(key, { spouseId: spId, key, children: [] });
+        }
+        groupsMap.get(key).children.push(child);
+      });
+
+      const ordered = [];
+      (node.partners || []).forEach((sp) => {
+        const k = groupKey(sp.id);
+        if (groupsMap.has(k)) {
+          ordered.push(groupsMap.get(k));
+          groupsMap.delete(k);
+        }
+      });
+      if (groupsMap.has("__solo__")) {
+        ordered.push(groupsMap.get("__solo__"));
+      }
+      groupsMap.forEach((g) => ordered.push(g));
+
+      return ordered;
+    }
+
     function renderNode(node) {
       const block = document.createElement("div");
       block.className = "node-block";
@@ -873,9 +984,6 @@
 
       const coupleRow = document.createElement("div");
       coupleRow.className = "couple-row";
-
-      const hasChildren = Array.isArray(node.children) && node.children.length > 0;
-      const isCollapsed = Boolean(node.collapsed);
 
       const allPartners = Array.isArray(node.partners) ? node.partners : [];
       const exPartners = allPartners.filter((p) => p.status === "ex");
@@ -892,9 +1000,7 @@
               isPrimary: false,
               showPlus: false,
               nodeId: node.id,
-              partnerId: partner.id,
-              hasChildren: false,
-              isCollapsed: false
+              partnerId: partner.id
             })
           );
         });
@@ -907,9 +1013,7 @@
           role: "related",
           isPrimary: true,
           showPlus: true,
-          nodeId: node.id,
-          hasChildren,
-          isCollapsed
+          nodeId: node.id
         })
       );
 
@@ -924,9 +1028,7 @@
               isPrimary: false,
               showPlus: false,
               nodeId: node.id,
-              partnerId: partner.id,
-              hasChildren: false,
-              isCollapsed: false
+              partnerId: partner.id
             })
           );
         });
@@ -935,44 +1037,73 @@
 
       block.appendChild(coupleRow);
 
-      if (hasChildren && !isCollapsed) {
-        const childrenGroup = document.createElement("div");
-        childrenGroup.className = "children-group";
+      const childGroups = getOrderedChildGroups(node);
+      if (childGroups.length > 0) {
+        const band = document.createElement("div");
+        band.className = "children-row-band";
+        band.dataset.parentNodeId = node.id;
 
-        node.children.forEach((child) => {
-          childrenGroup.appendChild(renderNode(child));
+        childGroups.forEach((grp) => {
+          const isCollapsed = Boolean((node.collapsedGroups || {})[grp.key]);
+          if (!isCollapsed) {
+            const subgroup = document.createElement("div");
+            subgroup.className = "child-subgroup";
+            subgroup.dataset.groupKey = grp.key;
+            grp.children.forEach((child) => {
+              subgroup.appendChild(renderNode(child));
+            });
+            band.appendChild(subgroup);
+          }
         });
 
-        block.appendChild(childrenGroup);
+        if (band.children.length > 0) {
+          block.appendChild(band);
+        }
       }
 
       return block;
     }
 
-    function centerChildrenGroups(node) {
-      if (!node || !Array.isArray(node.children) || node.children.length === 0 || node.collapsed) {
-        return;
-      }
-
-      node.children.forEach((child) => centerChildrenGroups(child));
+    function centerSubgroups(node) {
+      if (!node) return;
+      const childGroups = getOrderedChildGroups(node);
+      if (childGroups.length === 0) return;
 
       const block = treeContent.querySelector(`.node-block[data-node-id="${node.id}"]`);
       const parentCard = block ? block.querySelector(`.primary-card[data-node-id="${node.id}"]`) : null;
-      const childrenGroup = block ? Array.from(block.children).find((el) => el.classList.contains("children-group")) : null;
+      const band = block ? Array.from(block.children).find((el) => el.classList.contains("children-row-band")) : null;
 
-      if (!parentCard || !childrenGroup) return;
+      if (parentCard && band) {
+        const subgroups = Array.from(band.children).filter((el) => el.classList.contains("child-subgroup"));
+        subgroups.forEach((sg) => {
+          sg.style.transform = "translateX(0px)";
+        });
 
-      childrenGroup.style.transform = "translateX(0px)";
+        const contentRect = treeContent.getBoundingClientRect();
+        const parentRect = parentCard.getBoundingClientRect();
+        const parentCenterX = (parentRect.left - contentRect.left) + parentRect.width / 2;
 
-      const contentRect = treeContent.getBoundingClientRect();
-      const parentRect = parentCard.getBoundingClientRect();
-      const groupRect = childrenGroup.getBoundingClientRect();
+        subgroups.forEach((sg) => {
+          const grpKey = sg.dataset.groupKey;
+          const spId = grpKey === "__solo__" ? null : grpKey;
+          let anchorX = parentCenterX;
 
-      const parentCenterX = (parentRect.left - contentRect.left) + parentRect.width / 2;
-      const groupCenterX = (groupRect.left - contentRect.left) + groupRect.width / 2;
-      const deltaX = parentCenterX - groupCenterX;
+          if (spId) {
+            const spCard = block.querySelector(`.person-card.spouse[data-partner-id="${spId}"]`);
+            if (spCard) {
+              const sRect = spCard.getBoundingClientRect();
+              const spCenterX = (sRect.left - contentRect.left) + sRect.width / 2;
+              anchorX = (parentCenterX + spCenterX) / 2;
+            }
+          }
 
-      childrenGroup.style.transform = `translateX(${deltaX}px)`;
+          const sgRect = sg.getBoundingClientRect();
+          const sgCenterX = (sgRect.left - contentRect.left) + sgRect.width / 2;
+          sg.style.transform = `translateX(${anchorX - sgCenterX}px)`;
+        });
+      }
+
+      (node.children || []).forEach((child) => centerSubgroups(child));
     }
 
     function ensureLeftBounds() {
@@ -993,8 +1124,56 @@
       if (minLeft < 0) {
         const neededPad = Math.ceil(Math.abs(minLeft) + 24);
         treeContent.style.paddingLeft = `${neededPad}px`;
-        centerChildrenGroups(treeData);
+        centerSubgroups(treeData);
       }
+    }
+
+    function renderCollapseButtons(node) {
+      if (!node) return;
+      const childGroups = getOrderedChildGroups(node);
+      const block = treeContent.querySelector(`.node-block[data-node-id="${node.id}"]`);
+      const parentCard = block ? block.querySelector(`.primary-card[data-node-id="${node.id}"]`) : null;
+      const lineColor = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#64748b";
+
+      if (parentCard && childGroups.length > 0) {
+        const canvasRect = treeCanvas.getBoundingClientRect();
+        const pRect = parentCard.getBoundingClientRect();
+        const pCenterX = pRect.left - canvasRect.left + pRect.width / 2;
+        const pMidY = pRect.top - canvasRect.top + pRect.height / 2;
+
+        childGroups.forEach((grp) => {
+          const isCollapsed = Boolean((node.collapsedGroups || {})[grp.key]);
+          let btnX = pCenterX;
+          let btnY = pRect.bottom - canvasRect.top;
+
+          if (grp.spouseId) {
+            const spCard = block.querySelector(`.person-card.spouse[data-partner-id="${grp.spouseId}"]`);
+            if (spCard) {
+              const sRect = spCard.getBoundingClientRect();
+              const spCenterX = sRect.left - canvasRect.left + sRect.width / 2;
+              btnX = (pCenterX + spCenterX) / 2;
+              btnY = pMidY;
+            }
+          }
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "branch-toggle-btn";
+          btn.title = isCollapsed ? "Expand children" : "Collapse children";
+          btn.textContent = isCollapsed ? "+" : "-";
+          btn.style.left = `${btnX - canvasRect.left}px`;
+          btn.style.top = `${btnY - canvasRect.top}px`;
+          btn.style.transform = "translate(-50%, -50%)";
+          btn.style.borderColor = lineColor;
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            toggleGroupCollapse(node.id, grp.spouseId);
+          });
+          treeContent.appendChild(btn);
+        });
+      }
+
+      (node.children || []).forEach((child) => renderCollapseButtons(child));
     }
 
     function drawConnectors(node) {
@@ -1003,6 +1182,8 @@
       const canvasRect = treeCanvas.getBoundingClientRect();
       const parentCard = treeContent.querySelector(`.primary-card[data-node-id="${node.id}"]`);
       const lineColor = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#64748b";
+
+      const spouseMidpoints = new Map();
 
       if (parentCard && Array.isArray(node.partners) && node.partners.length > 0) {
         const pRect = parentCard.getBoundingClientRect();
@@ -1014,71 +1195,71 @@
           const sRect = spCard.getBoundingClientRect();
           const isEx = partner.status === "ex";
 
+          const startX = isEx ? (pRect.left - canvasRect.left) : (pRect.right - canvasRect.left);
+          const endX = isEx ? (sRect.right - canvasRect.left) : (sRect.left - canvasRect.left);
+
+          const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          line.setAttribute("x1", startX);
+          line.setAttribute("y1", midY);
+          line.setAttribute("x2", endX);
+          line.setAttribute("y2", midY);
+          line.setAttribute("stroke", lineColor);
+          line.setAttribute("stroke-width", "2.5");
           if (isEx) {
-            // Dotted line from main relative's left edge to ex-spouse's right edge (no arrowhead)
-            const startX = pRect.left - canvasRect.left;
-            const endX = sRect.right - canvasRect.left;
-
-            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-            line.setAttribute("x1", startX);
-            line.setAttribute("y1", midY);
-            line.setAttribute("x2", endX);
-            line.setAttribute("y2", midY);
-            line.setAttribute("stroke", lineColor);
-            line.setAttribute("stroke-width", "2.5");
             line.setAttribute("stroke-dasharray", "3 4");
-            connectorsSvg.appendChild(line);
-          } else {
-            // Solid line from main relative's right edge to current spouse's left edge (no arrowhead)
-            const startX = pRect.right - canvasRect.left;
-            const endX = sRect.left - canvasRect.left;
-
-            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-            line.setAttribute("x1", startX);
-            line.setAttribute("y1", midY);
-            line.setAttribute("x2", endX);
-            line.setAttribute("y2", midY);
-            line.setAttribute("stroke", lineColor);
-            line.setAttribute("stroke-width", "2.5");
-            connectorsSvg.appendChild(line);
           }
+          connectorsSvg.appendChild(line);
+
+          spouseMidpoints.set(partner.id, {
+            x: (startX + endX) / 2,
+            y: midY
+          });
         });
       }
 
-      if (Array.isArray(node.children) && node.children.length > 0 && !node.collapsed && parentCard) {
-        const toggleBtn = treeContent.querySelector(`.branch-toggle-btn[data-toggle-for="${node.id}"]`);
-        const parentRect = parentCard.getBoundingClientRect();
-        const parentCenterX = parentRect.left - canvasRect.left + parentRect.width / 2;
-        const startY = toggleBtn
-          ? toggleBtn.getBoundingClientRect().bottom - canvasRect.top
-          : parentRect.bottom - canvasRect.top;
+      const childGroups = getOrderedChildGroups(node);
+      if (childGroups.length > 0 && parentCard) {
+        const pRect = parentCard.getBoundingClientRect();
+        const soloOrigin = {
+          x: pRect.left - canvasRect.left + pRect.width / 2,
+          y: pRect.bottom - canvasRect.top
+        };
 
-        const childTargets = [];
-        for (const child of node.children) {
-          const childCard = treeContent.querySelector(`.primary-card[data-node-id="${child.id}"]`);
-          if (childCard) {
-            const r = childCard.getBoundingClientRect();
-            childTargets.push({
-              x: r.left - canvasRect.left + r.width / 2,
-              topY: r.top - canvasRect.top
-            });
-          }
-        }
+        childGroups.forEach((grp) => {
+          const isCollapsed = Boolean((node.collapsedGroups || {})[grp.key]);
+          if (isCollapsed) return;
 
-        if (childTargets.length > 0) {
+          const origin = grp.spouseId && spouseMidpoints.has(grp.spouseId)
+            ? spouseMidpoints.get(grp.spouseId)
+            : soloOrigin;
+
+          const childTargets = [];
+          grp.children.forEach((child) => {
+            const childCard = treeContent.querySelector(`.primary-card[data-node-id="${child.id}"]`);
+            if (childCard) {
+              const r = childCard.getBoundingClientRect();
+              childTargets.push({
+                x: r.left - canvasRect.left + r.width / 2,
+                topY: r.top - canvasRect.top
+              });
+            }
+          });
+
+          if (childTargets.length === 0) return;
+
           const minChildTopY = Math.min(...childTargets.map((t) => t.topY));
-          const busY = startY + (minChildTopY - startY) * 0.52;
+          const busY = origin.y + Math.max(22, (minChildTopY - origin.y) * 0.55);
 
           const stem = document.createElementNS("http://www.w3.org/2000/svg", "line");
-          stem.setAttribute("x1", parentCenterX);
-          stem.setAttribute("y1", startY);
-          stem.setAttribute("x2", parentCenterX);
+          stem.setAttribute("x1", origin.x);
+          stem.setAttribute("y1", origin.y);
+          stem.setAttribute("x2", origin.x);
           stem.setAttribute("y2", busY);
           stem.setAttribute("stroke", lineColor);
           stem.setAttribute("stroke-width", "2");
           connectorsSvg.appendChild(stem);
 
-          const xs = [parentCenterX, ...childTargets.map((t) => t.x)];
+          const xs = [origin.x, ...childTargets.map((t) => t.x)];
           const bus = document.createElementNS("http://www.w3.org/2000/svg", "line");
           bus.setAttribute("x1", Math.min(...xs));
           bus.setAttribute("y1", busY);
@@ -1105,9 +1286,9 @@
             arrow.setAttribute("fill", lineColor);
             connectorsSvg.appendChild(arrow);
           });
-        }
+        });
 
-        node.children.forEach((child) => drawConnectors(child));
+        (node.children || []).forEach((child) => drawConnectors(child));
       }
     }
 
@@ -1123,8 +1304,10 @@
     }
 
     function layoutAndRender() {
-      centerChildrenGroups(treeData);
+      centerSubgroups(treeData);
       ensureLeftBounds();
+      treeContent.querySelectorAll(".branch-toggle-btn").forEach((b) => b.remove());
+      renderCollapseButtons(treeData);
       updateConnectors();
     }
 
