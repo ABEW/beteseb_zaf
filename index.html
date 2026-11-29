@@ -432,7 +432,7 @@
         <label for="partner-type">Spouse Type</label>
         <select id="partner-type">
           <option value="current">Current (Solid line)</option>
-          <option value="ex">Ex (Dotted line with arrow)</option>
+          <option value="ex">Ex (Dotted line)</option>
         </select>
       </div>
       <div class="modal-actions">
@@ -459,8 +459,8 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v9";
-    const AUTH_KEY = "family_flowchart_unlocked_v9";
+    const STORAGE_KEY = "family_flowchart_v11";
+    const AUTH_KEY = "family_flowchart_unlocked_v11";
 
     const DEFAULT_TREE = {
       id: "gf-1",
@@ -877,24 +877,15 @@
       const hasChildren = Array.isArray(node.children) && node.children.length > 0;
       const isCollapsed = Boolean(node.collapsed);
 
-      coupleRow.appendChild(
-        buildCardSlot({
-          name: node.name,
-          role: "related",
-          isPrimary: true,
-          showPlus: true,
-          nodeId: node.id,
-          hasChildren,
-          isCollapsed
-        })
-      );
+      const allPartners = Array.isArray(node.partners) ? node.partners : [];
+      const exPartners = allPartners.filter((p) => p.status === "ex");
+      const currentPartners = allPartners.filter((p) => p.status !== "ex");
 
-      if (Array.isArray(node.partners) && node.partners.length > 0) {
-        const partnersRow = document.createElement("div");
-        partnersRow.className = "partners-row";
-
-        node.partners.forEach((partner) => {
-          partnersRow.appendChild(
+      if (exPartners.length > 0) {
+        const exRow = document.createElement("div");
+        exRow.className = "partners-row";
+        exPartners.forEach((partner) => {
+          exRow.appendChild(
             buildCardSlot({
               name: partner.name,
               role: "spouse",
@@ -907,8 +898,39 @@
             })
           );
         });
+        coupleRow.appendChild(exRow);
+      }
 
-        coupleRow.appendChild(partnersRow);
+      coupleRow.appendChild(
+        buildCardSlot({
+          name: node.name,
+          role: "related",
+          isPrimary: true,
+          showPlus: true,
+          nodeId: node.id,
+          hasChildren,
+          isCollapsed
+        })
+      );
+
+      if (currentPartners.length > 0) {
+        const currentRow = document.createElement("div");
+        currentRow.className = "partners-row";
+        currentPartners.forEach((partner) => {
+          currentRow.appendChild(
+            buildCardSlot({
+              name: partner.name,
+              role: "spouse",
+              isPrimary: false,
+              showPlus: false,
+              nodeId: node.id,
+              partnerId: partner.id,
+              hasChildren: false,
+              isCollapsed: false
+            })
+          );
+        });
+        coupleRow.appendChild(currentRow);
       }
 
       block.appendChild(coupleRow);
@@ -982,42 +1004,47 @@
       const parentCard = treeContent.querySelector(`.primary-card[data-node-id="${node.id}"]`);
       const lineColor = getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || "#64748b";
 
-      // Straight horizontal lines from main person to each partner (no bends)
       if (parentCard && Array.isArray(node.partners) && node.partners.length > 0) {
         const pRect = parentCard.getBoundingClientRect();
-        const startX = pRect.right - canvasRect.left;
-        const startY = pRect.top - canvasRect.top + pRect.height / 2;
+        const midY = pRect.top - canvasRect.top + pRect.height / 2;
 
         node.partners.forEach((partner) => {
           const spCard = treeContent.querySelector(`.person-card.spouse[data-partner-id="${partner.id}"]`);
           if (!spCard) return;
           const sRect = spCard.getBoundingClientRect();
           const isEx = partner.status === "ex";
-          const tipX = sRect.left - canvasRect.left;
-          const endX = isEx ? tipX - 7 : tipX;
 
-          const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-          line.setAttribute("x1", startX);
-          line.setAttribute("y1", startY);
-          line.setAttribute("x2", endX);
-          line.setAttribute("y2", startY);
-          line.setAttribute("stroke", lineColor);
-          line.setAttribute("stroke-width", "2.5");
           if (isEx) {
+            // Dotted line from main relative's left edge to ex-spouse's right edge (no arrowhead)
+            const startX = pRect.left - canvasRect.left;
+            const endX = sRect.right - canvasRect.left;
+
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            line.setAttribute("x1", startX);
+            line.setAttribute("y1", midY);
+            line.setAttribute("x2", endX);
+            line.setAttribute("y2", midY);
+            line.setAttribute("stroke", lineColor);
+            line.setAttribute("stroke-width", "2.5");
             line.setAttribute("stroke-dasharray", "3 4");
-          }
-          connectorsSvg.appendChild(line);
+            connectorsSvg.appendChild(line);
+          } else {
+            // Solid line from main relative's right edge to current spouse's left edge (no arrowhead)
+            const startX = pRect.right - canvasRect.left;
+            const endX = sRect.left - canvasRect.left;
 
-          if (isEx) {
-            const arrow = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
-            arrow.setAttribute("points", `${tipX - 7},${startY - 5} ${tipX - 7},${startY + 5} ${tipX},${startY}`);
-            arrow.setAttribute("fill", lineColor);
-            connectorsSvg.appendChild(arrow);
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            line.setAttribute("x1", startX);
+            line.setAttribute("y1", midY);
+            line.setAttribute("x2", endX);
+            line.setAttribute("y2", midY);
+            line.setAttribute("stroke", lineColor);
+            line.setAttribute("stroke-width", "2.5");
+            connectorsSvg.appendChild(line);
           }
         });
       }
 
-      // Parent-to-child connector landing squarely on each child's primary box
       if (Array.isArray(node.children) && node.children.length > 0 && !node.collapsed && parentCard) {
         const toggleBtn = treeContent.querySelector(`.branch-toggle-btn[data-toggle-for="${node.id}"]`);
         const parentRect = parentCard.getBoundingClientRect();
