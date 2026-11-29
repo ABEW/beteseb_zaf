@@ -239,16 +239,19 @@
       overflow: auto;
       padding: 84px 48px 96px;
       text-align: center;
+      touch-action: pan-x pan-y;
     }
 
     .tree-canvas.pan-mode {
       cursor: grab;
       user-select: none;
+      touch-action: none;
     }
 
     .tree-canvas.panning {
       cursor: grabbing;
       user-select: none;
+      touch-action: none;
     }
 
     .tree-canvas.pan-mode button,
@@ -261,7 +264,7 @@
       position: relative;
       display: inline-block;
       transform-origin: top center;
-      transition: transform 0.12s ease-out;
+      transition: transform 0.06s ease-out;
     }
 
     #connectors-svg {
@@ -520,7 +523,7 @@
     </div>
 
     <div class="zoom-controls" aria-label="Pan and zoom controls">
-      <button type="button" class="zoom-btn" id="pan-toggle-btn" title="Pan / Move Chart" aria-label="Pan or Move Chart">
+      <button type="button" class="zoom-btn" id="pan-toggle-btn" title="Pan / Move Chart (or hold Space)" aria-label="Pan or Move Chart">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"></path>
           <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"></path>
@@ -622,8 +625,8 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v22";
-    const AUTH_KEY = "family_flowchart_unlocked_v22";
+    const STORAGE_KEY = "family_flowchart_v23";
+    const AUTH_KEY = "family_flowchart_unlocked_v23";
 
     const DEFAULT_TREE = {
       id: "gf-1",
@@ -728,6 +731,7 @@
     let pendingEdit = null;
     let zoomScale = 1;
     let isPanMode = false;
+    let isSpaceHeldPan = false;
     let isDraggingPan = false;
     let panStartX = 0;
     let panStartY = 0;
@@ -764,22 +768,54 @@
     const editChildSpouseField = document.getElementById("edit-child-spouse-field");
     const editChildSpouseSelect = document.getElementById("edit-child-spouse-select");
 
-    function setPanMode(enabled) {
-      isPanMode = enabled;
+    function syncPanClasses() {
+      const activePan = isPanMode || isSpaceHeldPan;
       panToggleBtn.classList.toggle("active", isPanMode);
-      treeCanvas.classList.toggle("pan-mode", isPanMode);
-      if (!isPanMode) {
-        isDraggingPan = false;
+      treeCanvas.classList.toggle("pan-mode", activePan);
+      if (!activePan && !isDraggingPan) {
         treeCanvas.classList.remove("panning");
       }
+    }
+
+    function setPanMode(enabled) {
+      isPanMode = enabled;
+      if (!isPanMode && !isSpaceHeldPan) {
+        isDraggingPan = false;
+      }
+      syncPanClasses();
     }
 
     panToggleBtn.addEventListener("click", () => {
       setPanMode(!isPanMode);
     });
 
+    window.addEventListener("keydown", (e) => {
+      if (e.code !== "Space") return;
+      if (appEl.style.display === "none") return;
+      if (addModal.classList.contains("open") || editModal.classList.contains("open")) return;
+      const tag = e.target && e.target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      if (!isSpaceHeldPan) {
+        isSpaceHeldPan = true;
+        syncPanClasses();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code !== "Space") return;
+      if (isSpaceHeldPan) {
+        isSpaceHeldPan = false;
+        if (!isPanMode) {
+          isDraggingPan = false;
+        }
+        syncPanClasses();
+      }
+    });
+
     treeCanvas.addEventListener("mousedown", (e) => {
-      const allowDrag = isPanMode && e.button === 0;
+      const panActive = isPanMode || isSpaceHeldPan;
+      const allowDrag = panActive && e.button === 0;
       const allowMiddleDrag = e.button === 1;
       if (!allowDrag && !allowMiddleDrag) return;
       if (e.target.closest("button, input, select, .add-menu")) return;
@@ -807,11 +843,39 @@
       treeCanvas.classList.remove("panning");
     });
 
-    function applyZoom(newScale) {
-      zoomScale = Math.min(2.5, Math.max(0.25, Number(newScale.toFixed(2))));
+    function applyZoom(newScale, anchorClientX = null, anchorClientY = null) {
+      const prevScale = zoomScale;
+      const clamped = Math.min(2.5, Math.max(0.25, Number(newScale.toFixed(3))));
+      if (clamped === prevScale) return;
+
+      const canvasRect = treeCanvas.getBoundingClientRect();
+      const focusX = anchorClientX !== null ? (anchorClientX - canvasRect.left) : (canvasRect.width / 2);
+      const focusY = anchorClientY !== null ? (anchorClientY - canvasRect.top) : (canvasRect.height / 2);
+
+      const stageXBefore = treeCanvas.scrollLeft + focusX;
+      const stageYBefore = treeCanvas.scrollTop + focusY;
+
+      zoomScale = clamped;
       zoomStage.style.transform = `scale(${zoomScale})`;
       zoomLabel.textContent = `${Math.round(zoomScale * 100)}%`;
+
+      const ratio = zoomScale / prevScale;
+      treeCanvas.scrollLeft = Math.max(0, stageXBefore * ratio - focusX);
+      treeCanvas.scrollTop = Math.max(0, stageYBefore * ratio - focusY);
     }
+
+    // Trackpad pinch-to-zoom (ctrlKey/metaKey) and two-finger scroll panning
+    treeCanvas.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const factor = Math.exp(-e.deltaY * 0.0045);
+        applyZoom(zoomScale * factor, e.clientX, e.clientY);
+      } else if (isPanMode || isSpaceHeldPan) {
+        e.preventDefault();
+        treeCanvas.scrollLeft += e.deltaX;
+        treeCanvas.scrollTop += e.deltaY;
+      }
+    }, { passive: false });
 
     document.getElementById("zoom-in-btn").addEventListener("click", () => {
       applyZoom(zoomScale + 0.15);
@@ -822,7 +886,9 @@
     });
 
     document.getElementById("zoom-home-btn").addEventListener("click", () => {
-      applyZoom(1);
+      zoomScale = 1;
+      zoomStage.style.transform = "scale(1)";
+      zoomLabel.textContent = "100%";
       treeCanvas.scrollTo({ top: 0, left: 0, behavior: "smooth" });
     });
 
@@ -836,7 +902,9 @@
       const availW = Math.max(240, treeCanvas.clientWidth - 96);
       const availH = Math.max(240, treeCanvas.clientHeight - 140);
       const fitScale = Math.min(availW / contentW, availH / contentH, 1);
-      applyZoom(fitScale);
+      zoomScale = Math.min(2.5, Math.max(0.25, Number(fitScale.toFixed(3))));
+      zoomStage.style.transform = `scale(${zoomScale})`;
+      zoomLabel.textContent = `${Math.round(zoomScale * 100)}%`;
       treeCanvas.scrollTo({ top: 0, left: 0, behavior: "smooth" });
     });
 
@@ -862,6 +930,7 @@
       } else {
         sessionStorage.removeItem(AUTH_KEY);
         isEditingMode = false;
+        isSpaceHeldPan = false;
         setPanMode(false);
         updateEditModeButton();
         appEl.style.display = "none";
