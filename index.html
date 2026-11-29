@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family Tree</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #18202c;
+      --muted: #5b6677;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --border: #dce2ea;
+      --badge-current: #dcfce7;
+      --badge-current-text: #166534;
+      --badge-past: #fef3c7;
+      --badge-past-text: #92400e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    /* Passcode Gate */
+    #lock-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .lock-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 32px;
+      width: 100%;
+      max-width: 360px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.06);
+      text-align: center;
+    }
+
+    .lock-card h1 { margin: 0 0 8px; font-size: 1.4rem; }
+    .lock-card p { margin: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
+
+    input, select, button {
+      font: inherit;
+      border-radius: 8px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid transparent;
+      padding: 8px 12px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      transition: background 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      width: 100%;
+      padding: 10px 14px;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .btn-sm {
+      padding: 5px 9px;
+      font-size: 0.78rem;
+      background: #eef2ff;
+      color: #1e3a8a;
+    }
+    .btn-sm:hover { background: #dbeafe; }
+
+    .btn-ghost {
+      background: #fff;
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .btn-ghost:hover { background: #f1f5f9; }
+
+    .btn-danger {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .error { color: #dc2626; font-size: 0.85rem; margin-top: 10px; min-height: 18px; }
+
+    /* Main App */
+    #app { display: none; padding: 24px; max-width: 1400px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .tree-canvas {
+      overflow-x: auto;
+      padding: 16px 8px 48px;
+    }
+
+    .node-block {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: top;
+      margin: 0 12px;
+    }
+
+    .family-unit {
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .person-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      min-width: 210px;
+      max-width: 240px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+
+    .person-name { font-weight: 700; font-size: 1rem; margin-bottom: 2px; }
+    .person-meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 8px; }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .badge-current { background: var(--badge-current); color: var(--badge-current-text); }
+    .badge-past { background: var(--badge-past); color: var(--badge-past-text); }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .connector {
+      width: 2px;
+      height: 24px;
+      background: #cbd5e1;
+    }
+
+    .children-row {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      border-top: 2px solid #cbd5e1;
+      padding-top: 16px;
+      position: relative;
+    }
+
+    /* Modal */
+    dialog {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.16);
+    }
+    dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  </style>
+</head>
+<body>
+
+  <!-- Passcode Gate -->
+  <section id="lock-screen">
+    <form class="lock-card" id="passcode-form">
+      <h1>Family Tree</h1>
+      <p>Enter the family passcode to view and edit the tree.</p>
+      <div class="field">
+        <input type="password" id="passcode-input" placeholder="Enter passcode" autocomplete="current-password" required />
+      </div>
+      <button type="submit" class="btn-primary">Unlock</button>
+      <div class="error" id="passcode-error"></div>
+    </form>
+  </section>
+
+  <!-- Main Tree App -->
+  <main id="app">
+    <header>
+      <div>
+        <h1 style="margin:0;font-size:1.4rem;">Family Tree</h1>
+        <small style="color:var(--muted);">Add current or past spouses and children on any person card.</small>
+      </div>
+      <div class="toolbar">
+        <button class="btn-ghost" id="export-btn">Export JSON</button>
+        <label class="btn-ghost" style="padding:8px 12px;border-radius:8px;cursor:pointer;font-size:0.88rem;font-weight:500;">
+          Import JSON
+          <input type="file" id="import-input" accept="application/json" style="display:none;" />
+        </label>
+        <button class="btn-danger" id="reset-btn">Reset Tree</button>
+        <button class="btn-ghost" id="lock-btn">Lock</button>
+      </div>
+    </header>
+
+    <div class="tree-canvas" id="tree-root"></div>
+  </main>
+
+  <!-- Add Relative Modal -->
+  <dialog id="person-dialog">
+    <form method="dialog" id="person-form">
+      <h2 id="dialog-title" style="margin:0 0 14px;font-size:1.15rem;">Add Relative</h2>
+      <div class="field">
+        <label for="rel-name">Full Name</label>
+        <input type="text" id="rel-name" required placeholder="e.g., Jordan Taylor" />
+      </div>
+      <div class="field">
+        <label for="rel-born">Birth Year (optional)</label>
+        <input type="text" id="rel-born" placeholder="e.g., 1985" />
+      </div>
+      <div class="field" id="spouse-status-field" style="display:none;">
+        <label for="rel-status">Relationship Status</label>
+        <select id="rel-status">
+          <option value="current">Current Spouse</option>
+          <option value="past">Past Spouse</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" id="cancel-dialog">Cancel</button>
+        <button type="submit" class="btn-sm" style="background:var(--accent);color:#fff;padding:8px 14px;">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    // Change this passcode before deploying
+    const PASSCODE = "1234";
+    const STORAGE_KEY = "family_tree_data_v1";
+    const AUTH_KEY = "family_tree_unlocked_v1";
+
+    const DEFAULT_TREE = {
+      id: "root-1",
+      name: "Alex Morgan",
+      born: "1960",
+      spouses: [
+        { id: "sp-1", name: "Sam Morgan", born: "1962", status: "current" },
+        { id: "sp-2", name: "Riley Lee", born: "1961", status: "past" }
+      ],
+      children: [
+        {
+          id: "ch-1",
+          name: "Casey Morgan",
+          born: "1988",
+          spouses: [],
+          children: []
+        }
+      ]
+    };
+
+    let treeData = loadTree();
+    let pendingAction = null; // { mode: 'spouse' | 'child', targetId: string }
+
+    const lockScreen = document.getElementById("lock-screen");
+    const appEl = document.getElementById("app");
+    const passcodeForm = document.getElementById("passcode-form");
+    const passcodeInput = document.getElementById("passcode-input");
+    const passcodeError = document.getElementById("passcode-error");
+    const treeRoot = document.getElementById("tree-root");
+
+    const dialog = document.getElementById("person-dialog");
+    const personForm = document.getElementById("person-form");
+    const dialogTitle = document.getElementById("dialog-title");
+    const relNameInput = document.getElementById("rel-name");
+    const relBornInput = document.getElementById("rel-born");
+    const spouseStatusField = document.getElementById("spouse-status-field");
+    const relStatusSelect = document.getElementById("rel-status");
+
+    function setUnlocked(unlocked) {
+      if (unlocked) {
+        sessionStorage.setItem(AUTH_KEY, "1");
+        lockScreen.style.display = "none";
+        appEl.style.display = "block";
+        renderTree();
+      } else {
+        sessionStorage.removeItem(AUTH_KEY);
+        appEl.style.display = "none";
+        lockScreen.style.display = "flex";
+        passcodeInput.value = "";
+        passcodeError.textContent = "";
+      }
+    }
+
+    passcodeForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (passcodeInput.value === PASSCODE) {
+        setUnlocked(true);
+      } else {
+        passcodeError.textContent = "Incorrect passcode.";
+      }
+    });
+
+    document.getElementById("lock-btn").addEventListener("click", () => setUnlocked(false));
+
+    function loadTree() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : structuredClone(DEFAULT_TREE);
+      } catch {
+        return structuredClone(DEFAULT_TREE);
+      }
+    }
+
+    function saveTree() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(treeData));
+    }
+
+    function findNodeById(node, id) {
+      if (!node) return null;
+      if (node.id === id) return node;
+      for (const child of node.children || []) {
+        const found = findNodeById(child, id);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function openAddModal(mode, targetId) {
+      pendingAction = { mode, targetId };
+      personForm.reset();
+      if (mode === "spouse") {
+        dialogTitle.textContent = "Add Spouse";
+        spouseStatusField.style.display = "block";
+      } else {
+        dialogTitle.textContent = "Add Child";
+        spouseStatusField.style.display = "none";
+      }
+      dialog.showModal();
+      relNameInput.focus();
+    }
+
+    document.getElementById("cancel-dialog").addEventListener("click", () => dialog.close());
+
+    personForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!pendingAction) return;
+      const target = findNodeById(treeData, pendingAction.targetId);
+      if (!target) return;
+
+      const name = relNameInput.value.trim();
+      const born = relBornInput.value.trim();
+      if (!name) return;
+
+      const newId = "id-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
+
+      if (pendingAction.mode === "spouse") {
+        target.spouses = target.spouses || [];
+        target.spouses.push({
+          id: newId,
+          name,
+          born,
+          status: relStatusSelect.value
+        });
+      } else {
+        target.children = target.children || [];
+        target.children.push({
+          id: newId,
+          name,
+          born,
+          spouses: [],
+          children: []
+        });
+      }
+
+      saveTree();
+      dialog.close();
+      pendingAction = null;
+      renderTree();
+    });
+
+    function createPersonCard(person, { isSpouse = false, ownerId = null, spouseIndex = null } = {}) {
+      const card = document.createElement("div");
+      card.className = "person-card";
+
+      if (isSpouse) {
+        const badge = document.createElement("span");
+        badge.className = `badge ${person.status === "past" ? "badge-past" : "badge-current"}`;
+        badge.textContent = person.status === "past" ? "Past Spouse" : "Current Spouse";
+        card.appendChild(badge);
+      }
+
+      const nameEl = document.createElement("div");
+      nameEl.className = "person-name";
+      nameEl.textContent = person.name;
+      card.appendChild(nameEl);
+
+      const metaEl = document.createElement("div");
+      metaEl.className = "person-meta";
+      metaEl.textContent = person.born ? `Born ${person.born}` : "Birth year unlisted";
+      card.appendChild(metaEl);
+
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+
+      if (!isSpouse) {
+        const addSpouseBtn = document.createElement("button");
+        addSpouseBtn.type = "button";
+        addSpouseBtn.className = "btn-sm";
+        addSpouseBtn.textContent = "+ Spouse";
+        addSpouseBtn.addEventListener("click", () => openAddModal("spouse", person.id));
+        actions.appendChild(addSpouseBtn);
+
+        const addChildBtn = document.createElement("button");
+        addChildBtn.type = "button";
+        addChildBtn.className = "btn-sm";
+        addChildBtn.textContent = "+ Child";
+        addChildBtn.addEventListener("click", () => openAddModal("child", person.id));
+        actions.appendChild(addChildBtn);
+      } else if (ownerId && spouseIndex !== null) {
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "btn-ghost";
+        toggleBtn.style.padding = "4px 8px";
+        toggleBtn.style.fontSize = "0.75rem";
+        toggleBtn.textContent = person.status === "past" ? "Mark Current" : "Mark Past";
+        toggleBtn.addEventListener("click", () => {
+          const owner = findNodeById(treeData, ownerId);
+          if (owner && owner.spouses[spouseIndex]) {
+            owner.spouses[spouseIndex].status =
+              owner.spouses[spouseIndex].status === "past" ? "current" : "past";
+            saveTree();
+            renderTree();
+          }
+        });
+        actions.appendChild(toggleBtn);
+      }
+
+      card.appendChild(actions);
+      return card;
+    }
+
+    function renderNode(person) {
+      const block = document.createElement("div");
+      block.className = "node-block";
+
+      const unit = document.createElement("div");
+      unit.className = "family-unit";
+      unit.appendChild(createPersonCard(person));
+
+      (person.spouses || []).forEach((sp, idx) => {
+        unit.appendChild(
+          createPersonCard(sp, { isSpouse: true, ownerId: person.id, spouseIndex: idx })
+        );
+      });
+
+      block.appendChild(unit);
+
+      if (person.children && person.children.length > 0) {
+        const conn = document.createElement("div");
+        conn.className = "connector";
+        block.appendChild(conn);
+
+        const childrenRow = document.createElement("div");
+        childrenRow.className = "children-row";
+        person.children.forEach((child) => {
+          childrenRow.appendChild(renderNode(child));
+        });
+        block.appendChild(childrenRow);
+      }
+
+      return block;
+    }
+
+    function renderTree() {
+      treeRoot.innerHTML = "";
+      treeRoot.appendChild(renderNode(treeData));
+    }
+
+    document.getElementById("export-btn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(treeData, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "family-tree.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("import-input").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (parsed && parsed.name) {
+            treeData = parsed;
+            saveTree();
+            renderTree();
+          }
+        } catch {
+          alert("Invalid JSON file.");
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById("reset-btn").addEventListener("click", () => {
+      if (confirm("Reset the family tree to the default sample?")) {
+        treeData = structuredClone(DEFAULT_TREE);
+        saveTree();
+        renderTree();
+      }
+    });
+
+    if (sessionStorage.getItem(AUTH_KEY) === "1") {
+      setUnlocked(true);
+    }
+  </script>
+</body>
+</html>
