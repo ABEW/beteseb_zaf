@@ -215,10 +215,6 @@
       text-align: center;
     }
 
-    .person-card.has-toggle {
-      padding-bottom: 16px;
-    }
-
     .person-card.related {
       background: var(--related-bg);
       border: 1.5px solid var(--related-border);
@@ -277,7 +273,7 @@
     }
     .outside-plus-btn:hover { background: var(--accent-hover); }
 
-    /* Collapse / Expand Button on Spouse Connection Line */
+    /* Collapse / Expand Button at Branch Intersection */
     .branch-toggle-btn {
       position: absolute;
       width: 22px;
@@ -294,7 +290,7 @@
       align-items: center;
       justify-content: center;
       z-index: 15;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
     }
     .branch-toggle-btn:hover {
       background: #eff6ff;
@@ -450,13 +446,20 @@
     </form>
   </div>
 
-  <!-- Edit Person / Child Modal -->
+  <!-- Edit Person / Spouse / Child Modal -->
   <div class="modal-backdrop" id="edit-modal">
     <form class="modal-box" id="edit-form">
       <h2 style="margin:0 0 14px;font-size:1.15rem;">Edit</h2>
       <div class="field">
         <label for="edit-name">Name</label>
         <input type="text" id="edit-name" required />
+      </div>
+      <div class="field" id="edit-partner-type-field" style="display:none;">
+        <label for="edit-partner-type">Spouse Type</label>
+        <select id="edit-partner-type">
+          <option value="current">Current (Solid line)</option>
+          <option value="ex">Ex (Dotted line)</option>
+        </select>
       </div>
       <div class="field" id="edit-child-spouse-field" style="display:none;">
         <label for="edit-child-spouse-select">With Spouse</label>
@@ -471,8 +474,8 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v12";
-    const AUTH_KEY = "family_flowchart_unlocked_v12";
+    const STORAGE_KEY = "family_flowchart_v14";
+    const AUTH_KEY = "family_flowchart_unlocked_v14";
 
     const DEFAULT_TREE = {
       id: "gf-1",
@@ -548,6 +551,8 @@
     const editModal = document.getElementById("edit-modal");
     const editForm = document.getElementById("edit-form");
     const editNameInput = document.getElementById("edit-name");
+    const editPartnerTypeField = document.getElementById("edit-partner-type-field");
+    const editPartnerTypeSelect = document.getElementById("edit-partner-type");
     const editChildSpouseField = document.getElementById("edit-child-spouse-field");
     const editChildSpouseSelect = document.getElementById("edit-child-spouse-select");
 
@@ -799,7 +804,14 @@
       pendingEdit = info;
       editNameInput.value = currentName;
 
-      if (info.kind === "node") {
+      if (info.kind === "partner") {
+        editPartnerTypeField.style.display = "block";
+        editChildSpouseField.style.display = "none";
+        const ownerNode = findNode(treeData, info.nodeId);
+        const partner = (ownerNode && ownerNode.partners || []).find((p) => p.id === info.partnerId);
+        editPartnerTypeSelect.value = partner && partner.status === "ex" ? "ex" : "current";
+      } else if (info.kind === "node") {
+        editPartnerTypeField.style.display = "none";
         const parentNode = findParentOfNode(treeData, info.nodeId);
         const childNode = findNode(treeData, info.nodeId);
         if (parentNode && childNode) {
@@ -809,6 +821,7 @@
           editChildSpouseField.style.display = "none";
         }
       } else {
+        editPartnerTypeField.style.display = "none";
         editChildSpouseField.style.display = "none";
       }
 
@@ -844,7 +857,10 @@
         }
       } else if (pendingEdit.kind === "partner") {
         const partner = (node.partners || []).find((p) => p.id === pendingEdit.partnerId);
-        if (partner) partner.name = name;
+        if (partner) {
+          partner.name = name;
+          partner.status = editPartnerTypeSelect.value;
+        }
       }
 
       saveTree();
@@ -1092,8 +1108,10 @@
             const spCard = block.querySelector(`.person-card.spouse[data-partner-id="${spId}"]`);
             if (spCard) {
               const sRect = spCard.getBoundingClientRect();
-              const spCenterX = (sRect.left - contentRect.left) + sRect.width / 2;
-              anchorX = (parentCenterX + spCenterX) / 2;
+              const isEx = (node.partners || []).some((p) => p.id === spId && p.status === "ex");
+              const startX = isEx ? (parentRect.left - contentRect.left) : (parentRect.right - contentRect.left);
+              const endX = isEx ? (sRect.right - contentRect.left) : (sRect.left - contentRect.left);
+              anchorX = (startX + endX) / 2;
             }
           }
 
@@ -1150,8 +1168,10 @@
             const spCard = block.querySelector(`.person-card.spouse[data-partner-id="${grp.spouseId}"]`);
             if (spCard) {
               const sRect = spCard.getBoundingClientRect();
-              const spCenterX = sRect.left - canvasRect.left + sRect.width / 2;
-              btnX = (pCenterX + spCenterX) / 2;
+              const isEx = (node.partners || []).some((p) => p.id === grp.spouseId && p.status === "ex");
+              const startX = isEx ? (pRect.left - canvasRect.left) : (pRect.right - canvasRect.left);
+              const endX = isEx ? (sRect.right - canvasRect.left) : (sRect.left - canvasRect.left);
+              btnX = (startX + endX) / 2;
               btnY = pMidY;
             }
           }
@@ -1161,15 +1181,15 @@
           btn.className = "branch-toggle-btn";
           btn.title = isCollapsed ? "Expand children" : "Collapse children";
           btn.textContent = isCollapsed ? "+" : "-";
-          btn.style.left = `${btnX - canvasRect.left}px`;
-          btn.style.top = `${btnY - canvasRect.top}px`;
+          btn.style.left = `${btnX}px`;
+          btn.style.top = `${btnY}px`;
           btn.style.transform = "translate(-50%, -50%)";
           btn.style.borderColor = lineColor;
           btn.addEventListener("click", (e) => {
             e.stopPropagation();
             toggleGroupCollapse(node.id, grp.spouseId);
           });
-          treeContent.appendChild(btn);
+          treeCanvas.appendChild(btn);
         });
       }
 
@@ -1306,7 +1326,7 @@
     function layoutAndRender() {
       centerSubgroups(treeData);
       ensureLeftBounds();
-      treeContent.querySelectorAll(".branch-toggle-btn").forEach((b) => b.remove());
+      treeCanvas.querySelectorAll(".branch-toggle-btn").forEach((b) => b.remove());
       renderCollapseButtons(treeData);
       updateConnectors();
     }
