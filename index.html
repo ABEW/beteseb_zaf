@@ -339,6 +339,18 @@
       word-break: break-word;
     }
 
+    .person-name.editable-name {
+      cursor: text;
+      border-bottom: 1.5px dashed rgba(37, 99, 235, 0.45);
+      padding-bottom: 1px;
+      border-radius: 3px;
+    }
+
+    .person-name.editable-name:hover {
+      background: rgba(255, 255, 255, 0.55);
+      border-bottom-color: var(--accent);
+    }
+
     /* Buttons outside & underneath the box */
     .outside-actions {
       position: relative;
@@ -625,8 +637,8 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v24";
-    const AUTH_KEY = "family_flowchart_unlocked_v24";
+    const STORAGE_KEY = "family_flowchart_v25";
+    const AUTH_KEY = "family_flowchart_unlocked_v25";
 
     const DEFAULT_TREE = {
       id: "gf-1",
@@ -868,7 +880,6 @@
       const cursorX = anchorClientX !== null ? (anchorClientX - canvasRect.left) : (canvasRect.width / 2);
       const cursorY = anchorClientY !== null ? (anchorClientY - canvasRect.top) : (canvasRect.height / 2);
 
-      // Point in unscaled stage coordinates currently under the cursor
       const stagePtX = (cursorX - panX) / prevScale;
       const stagePtY = (cursorY - panY) / prevScale;
 
@@ -878,7 +889,6 @@
       renderStageTransform();
     }
 
-    // Trackpad pinch-to-zoom anchored at mouse position + two-finger scroll panning
     treeCanvas.addEventListener("wheel", (e) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
@@ -1247,9 +1257,18 @@
         card.dataset.partnerId = partnerId;
       }
 
+      const editTarget = partnerId ? { kind: "partner", nodeId, partnerId } : { kind: "node", nodeId };
+
       const nameEl = document.createElement("div");
-      nameEl.className = "person-name";
+      nameEl.className = `person-name${isEditingMode ? " editable-name" : ""}`;
       nameEl.textContent = name;
+      if (isEditingMode) {
+        nameEl.title = "Click to edit name";
+        nameEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openEditModal(editTarget, name);
+        });
+      }
       card.appendChild(nameEl);
 
       slot.appendChild(card);
@@ -1264,10 +1283,7 @@
         editBtn.title = "Edit";
         editBtn.textContent = "✎";
         editBtn.addEventListener("click", () => {
-          openEditModal(
-            partnerId ? { kind: "partner", nodeId, partnerId } : { kind: "node", nodeId },
-            name
-          );
+          openEditModal(editTarget, name);
         });
         actions.appendChild(editBtn);
 
