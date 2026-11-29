@@ -81,6 +81,22 @@
     }
     .btn-primary:hover { background: var(--accent-hover); }
 
+    .btn-edit-toggle {
+      padding: 10px 20px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      background: var(--accent);
+      color: #fff;
+      border-radius: 10px;
+    }
+    .btn-edit-toggle:hover { background: var(--accent-hover); }
+    .btn-edit-toggle.active {
+      background: #0f766e;
+    }
+    .btn-edit-toggle.active:hover {
+      background: #115e59;
+    }
+
     .btn-ghost {
       background: #fff;
       border-color: var(--border);
@@ -134,7 +150,7 @@
     .line-sample-solid { width: 24px; height: 0; border-top: 2.5px solid var(--line); }
     .line-sample-dotted { width: 24px; height: 0; border-top: 2.5px dotted var(--line); }
 
-    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
     .tree-canvas {
       overflow-x: auto;
@@ -177,7 +193,7 @@
     .person-card {
       position: relative;
       border-radius: 10px;
-      padding: 12px 14px;
+      padding: 12px 14px 16px;
       min-width: 185px;
       max-width: 230px;
       box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
@@ -245,6 +261,34 @@
     }
     .plus-btn:hover { background: var(--accent-hover); }
 
+    /* Collapse / Expand Button at Bottom Stem of Card */
+    .branch-toggle-btn {
+      position: absolute;
+      bottom: -11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border-radius: 999px;
+      background: #ffffff;
+      color: var(--text);
+      border: 1.5px solid var(--line);
+      font-size: 0.9rem;
+      font-weight: 700;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+    .branch-toggle-btn:hover {
+      background: #eff6ff;
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
     /* Single + Popover Menu */
     .add-menu {
       position: absolute;
@@ -282,6 +326,7 @@
       width: 0;
       height: 24px;
       border-left: 2px solid var(--line);
+      margin-top: 10px;
     }
 
     .children-group {
@@ -375,13 +420,14 @@
         </div>
       </div>
       <div class="toolbar">
-        <button class="btn-ghost" id="export-btn">Export JSON</button>
+        <button type="button" class="btn-edit-toggle" id="edit-mode-btn">Edit</button>
+        <button type="button" class="btn-ghost" id="export-btn">Export JSON</button>
         <label class="btn-ghost" style="padding:8px 12px;border-radius:8px;cursor:pointer;font-size:0.88rem;font-weight:500;">
           Import JSON
           <input type="file" id="import-input" accept="application/json" style="display:none;" />
         </label>
-        <button class="btn-danger" id="reset-btn">Reset Default</button>
-        <button class="btn-ghost" id="lock-btn">Lock</button>
+        <button type="button" class="btn-danger" id="reset-btn">Reset Default</button>
+        <button type="button" class="btn-ghost" id="lock-btn">Lock</button>
       </div>
     </header>
 
@@ -427,12 +473,13 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v4";
-    const AUTH_KEY = "family_flowchart_unlocked_v4";
+    const STORAGE_KEY = "family_flowchart_v5";
+    const AUTH_KEY = "family_flowchart_unlocked_v5";
 
     const DEFAULT_TREE = {
       id: "gf-1",
       name: "Grandfather",
+      collapsed: false,
       partners: [
         { id: "gm-1", name: "Grandmother", status: "current" }
       ],
@@ -440,6 +487,7 @@
         {
           id: "m-1",
           name: "Mother",
+          collapsed: false,
           partners: [
             { id: "f-1", name: "Father", status: "current" }
           ],
@@ -448,6 +496,7 @@
         {
           id: "u-1",
           name: "Uncle",
+          collapsed: false,
           partners: [
             { id: "a-1", name: "Aunt", status: "current" }
           ],
@@ -473,6 +522,7 @@
     }
 
     let treeData = loadTree();
+    let isEditingMode = false;
     let pendingAdd = null;
     let pendingEdit = null;
 
@@ -482,6 +532,7 @@
     const passcodeInput = document.getElementById("passcode-input");
     const passcodeError = document.getElementById("passcode-error");
     const treeRoot = document.getElementById("tree-root");
+    const editModeBtn = document.getElementById("edit-mode-btn");
 
     const addModal = document.getElementById("add-modal");
     const addForm = document.getElementById("add-form");
@@ -494,14 +545,29 @@
     const editForm = document.getElementById("edit-form");
     const editNameInput = document.getElementById("edit-name");
 
+    function updateEditModeButton() {
+      editModeBtn.textContent = isEditingMode ? "Done" : "Edit";
+      editModeBtn.classList.toggle("active", isEditingMode);
+    }
+
+    editModeBtn.addEventListener("click", () => {
+      isEditingMode = !isEditingMode;
+      closeAllMenus();
+      updateEditModeButton();
+      renderTree();
+    });
+
     function setUnlocked(unlocked) {
       if (unlocked) {
         sessionStorage.setItem(AUTH_KEY, "1");
         lockScreen.style.display = "none";
         appEl.style.display = "block";
+        updateEditModeButton();
         renderTree();
       } else {
         sessionStorage.removeItem(AUTH_KEY);
+        isEditingMode = false;
+        updateEditModeButton();
         appEl.style.display = "none";
         lockScreen.style.display = "flex";
         passcodeInput.value = "";
@@ -592,6 +658,15 @@
       }
     }
 
+    function toggleCollapse(nodeId) {
+      closeAllMenus();
+      const node = findNode(treeData, nodeId);
+      if (!node) return;
+      node.collapsed = !node.collapsed;
+      saveTree();
+      renderTree();
+    }
+
     function closeAllMenus() {
       document.querySelectorAll(".add-menu.open").forEach((m) => m.classList.remove("open"));
     }
@@ -644,9 +719,11 @@
         });
       } else {
         target.children = target.children || [];
+        target.collapsed = false;
         target.children.push({
           id,
           name,
+          collapsed: false,
           partners: [],
           children: []
         });
@@ -694,7 +771,15 @@
       renderTree();
     });
 
-    function buildPersonCard({ name, role = "related", showPlus = false, nodeId, partnerId = null }) {
+    function buildPersonCard({
+      name,
+      role = "related",
+      showPlus = false,
+      nodeId,
+      partnerId = null,
+      hasChildren = false,
+      isCollapsed = false
+    }) {
       const card = document.createElement("div");
       card.className = `person-card ${role}`;
 
@@ -706,66 +791,83 @@
       nameEl.textContent = name;
       top.appendChild(nameEl);
 
-      const actions = document.createElement("div");
-      actions.className = "card-icon-actions";
+      if (isEditingMode) {
+        const actions = document.createElement("div");
+        actions.className = "card-icon-actions";
 
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "icon-btn";
-      editBtn.title = "Edit name";
-      editBtn.textContent = "✎";
-      editBtn.addEventListener("click", () => {
-        openEditModal(
-          partnerId ? { kind: "partner", nodeId, partnerId } : { kind: "node", nodeId },
-          name
-        );
-      });
-      actions.appendChild(editBtn);
-
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "icon-btn del-btn";
-      delBtn.title = "Delete";
-      delBtn.textContent = "×";
-      delBtn.addEventListener("click", () => handleDelete({ nodeId, partnerId, name }));
-      actions.appendChild(delBtn);
-
-      if (showPlus) {
-        const plusBtn = document.createElement("button");
-        plusBtn.type = "button";
-        plusBtn.className = "icon-btn plus-btn";
-        plusBtn.title = "Add spouse or child";
-        plusBtn.textContent = "+";
-
-        const menu = document.createElement("div");
-        menu.className = "add-menu";
-
-        const partnerOption = document.createElement("button");
-        partnerOption.type = "button";
-        partnerOption.textContent = "+ Spouse";
-        partnerOption.addEventListener("click", () => openAddModal("partner", nodeId));
-
-        const childOption = document.createElement("button");
-        childOption.type = "button";
-        childOption.textContent = "+ Child";
-        childOption.addEventListener("click", () => openAddModal("child", nodeId));
-
-        menu.appendChild(partnerOption);
-        menu.appendChild(childOption);
-
-        plusBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const willOpen = !menu.classList.contains("open");
-          closeAllMenus();
-          if (willOpen) menu.classList.add("open");
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "icon-btn";
+        editBtn.title = "Edit name";
+        editBtn.textContent = "✎";
+        editBtn.addEventListener("click", () => {
+          openEditModal(
+            partnerId ? { kind: "partner", nodeId, partnerId } : { kind: "node", nodeId },
+            name
+          );
         });
+        actions.appendChild(editBtn);
 
-        actions.appendChild(plusBtn);
-        card.appendChild(menu);
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "icon-btn del-btn";
+        delBtn.title = "Delete";
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", () => handleDelete({ nodeId, partnerId, name }));
+        actions.appendChild(delBtn);
+
+        if (showPlus) {
+          const plusBtn = document.createElement("button");
+          plusBtn.type = "button";
+          plusBtn.className = "icon-btn plus-btn";
+          plusBtn.title = "Add spouse or child";
+          plusBtn.textContent = "+";
+
+          const menu = document.createElement("div");
+          menu.className = "add-menu";
+
+          const partnerOption = document.createElement("button");
+          partnerOption.type = "button";
+          partnerOption.textContent = "+ Spouse";
+          partnerOption.addEventListener("click", () => openAddModal("partner", nodeId));
+
+          const childOption = document.createElement("button");
+          childOption.type = "button";
+          childOption.textContent = "+ Child";
+          childOption.addEventListener("click", () => openAddModal("child", nodeId));
+
+          menu.appendChild(partnerOption);
+          menu.appendChild(childOption);
+
+          plusBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const willOpen = !menu.classList.contains("open");
+            closeAllMenus();
+            if (willOpen) menu.classList.add("open");
+          });
+
+          actions.appendChild(plusBtn);
+          card.appendChild(menu);
+        }
+
+        top.appendChild(actions);
       }
 
-      top.appendChild(actions);
       card.appendChild(top);
+
+      if (hasChildren) {
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "branch-toggle-btn";
+        toggleBtn.title = isCollapsed ? "Expand children" : "Collapse children";
+        toggleBtn.textContent = isCollapsed ? "+" : "-";
+        toggleBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleCollapse(nodeId);
+        });
+        card.appendChild(toggleBtn);
+      }
+
       return card;
     }
 
@@ -776,12 +878,17 @@
       const coupleRow = document.createElement("div");
       coupleRow.className = "couple-row";
 
+      const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+      const isCollapsed = Boolean(node.collapsed);
+
       coupleRow.appendChild(
         buildPersonCard({
           name: node.name,
           role: "related",
           showPlus: true,
-          nodeId: node.id
+          nodeId: node.id,
+          hasChildren,
+          isCollapsed
         })
       );
 
@@ -799,7 +906,9 @@
             role: "spouse",
             showPlus: false,
             nodeId: node.id,
-            partnerId: partner.id
+            partnerId: partner.id,
+            hasChildren: false,
+            isCollapsed: false
           })
         );
 
@@ -808,7 +917,7 @@
 
       block.appendChild(coupleRow);
 
-      if (node.children && node.children.length > 0) {
+      if (hasChildren && !isCollapsed) {
         const stem = document.createElement("div");
         stem.className = "stem-down";
         block.appendChild(stem);
