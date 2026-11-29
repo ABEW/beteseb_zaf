@@ -107,6 +107,13 @@
     }
     .btn-ghost:hover { background: #ffffff; }
 
+    .btn-ghost.active-toggle {
+      background: #eff6ff;
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
     .btn-danger {
       background: rgba(254, 226, 226, 0.9);
       color: #991b1b;
@@ -351,6 +358,36 @@
       border-bottom-color: var(--accent);
     }
 
+    /* Overlap-safe Compact Layout */
+    #tree-content.compact-mode .node-block {
+      margin: 0 14px;
+    }
+
+    #tree-content.compact-mode .couple-row,
+    #tree-content.compact-mode .partners-row {
+      gap: 44px;
+    }
+
+    #tree-content.compact-mode .person-card {
+      padding: 9px 12px;
+      min-width: 140px;
+      max-width: 190px;
+      border-radius: 9px;
+    }
+
+    #tree-content.compact-mode .person-name {
+      font-size: 0.9rem;
+    }
+
+    #tree-content.compact-mode .children-row-band {
+      margin-top: 48px;
+      gap: 36px;
+    }
+
+    #tree-content.compact-mode .child-subgroup {
+      gap: 10px;
+    }
+
     /* Buttons outside & underneath the box */
     .outside-actions {
       position: relative;
@@ -524,6 +561,7 @@
       </div>
       <div class="toolbar">
         <button type="button" class="btn-edit-toggle" id="edit-mode-btn">Edit</button>
+        <button type="button" class="btn-ghost" id="compact-btn" title="Tighten spacing without overlapping">Compact</button>
         <button type="button" class="btn-ghost" id="export-btn">Export JSON</button>
         <label class="btn-ghost" style="padding:7px 11px;border-radius:8px;cursor:pointer;font-size:0.85rem;font-weight:500;">
           Import JSON
@@ -637,12 +675,13 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v25";
-    const AUTH_KEY = "family_flowchart_unlocked_v25";
+    const STORAGE_KEY = "family_flowchart_v26";
+    const AUTH_KEY = "family_flowchart_unlocked_v26";
 
     const DEFAULT_TREE = {
       id: "gf-1",
       name: "Grandfather",
+      compact: false,
       collapsedGroups: {},
       partners: [
         { id: "gm-1", name: "Grandmother", status: "current" }
@@ -765,6 +804,7 @@
     const connectorsSvg = document.getElementById("connectors-svg");
     const treeContent = document.getElementById("tree-content");
     const editModeBtn = document.getElementById("edit-mode-btn");
+    const compactBtn = document.getElementById("compact-btn");
 
     const addModal = document.getElementById("add-modal");
     const addForm = document.getElementById("add-form");
@@ -782,6 +822,20 @@
     const editPartnerTypeSelect = document.getElementById("edit-partner-type");
     const editChildSpouseField = document.getElementById("edit-child-spouse-field");
     const editChildSpouseSelect = document.getElementById("edit-child-spouse-select");
+
+    function syncCompactState() {
+      const isCompact = Boolean(treeData && treeData.compact);
+      treeContent.classList.toggle("compact-mode", isCompact);
+      compactBtn.classList.toggle("active-toggle", isCompact);
+      compactBtn.textContent = isCompact ? "Compact: On" : "Compact";
+    }
+
+    compactBtn.addEventListener("click", () => {
+      treeData.compact = !Boolean(treeData.compact);
+      saveTree();
+      syncCompactState();
+      requestAnimationFrame(layoutAndRender);
+    });
 
     function renderStageTransform() {
       zoomStage.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoomScale})`;
@@ -941,6 +995,7 @@
         lockScreen.style.display = "none";
         appEl.style.display = "block";
         updateEditModeButton();
+        syncCompactState();
         renderTree();
       } else {
         sessionStorage.removeItem(AUTH_KEY);
@@ -1041,6 +1096,7 @@
         if (treeData.children && treeData.children.length > 0) {
           const nextRoot = treeData.children[0];
           nextRoot.children = [...(nextRoot.children || []), ...treeData.children.slice(1)];
+          nextRoot.compact = treeData.compact;
           treeData = nextRoot;
         } else {
           treeData = cloneDefault();
@@ -1703,6 +1759,7 @@
           if (parsed && parsed.name) {
             treeData = parsed;
             saveTree();
+            syncCompactState();
             renderTree();
           }
         } catch {
@@ -1716,6 +1773,7 @@
       if (confirm("Reset the flowchart back to default?")) {
         treeData = cloneDefault();
         saveTree();
+        syncCompactState();
         renderTree();
       }
     });
