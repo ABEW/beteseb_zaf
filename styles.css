@@ -100,13 +100,6 @@ button {
 }
 .btn-ghost:hover { background: #ffffff; }
 
-.btn-ghost.active-toggle {
-  background: #eff6ff;
-  border-color: var(--accent);
-  color: var(--accent);
-  font-weight: 600;
-}
-
 .btn-danger {
   background: rgba(254, 226, 226, 0.9);
   color: #991b1b;
@@ -180,7 +173,7 @@ button {
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
-/* Compact Semi-Transparent Zoom & Pan Pill */
+/* Zoom & Pan Controls */
 .zoom-controls {
   position: fixed;
   top: 12px;
@@ -310,6 +303,16 @@ button {
   flex-direction: column;
   align-items: center;
   position: relative;
+  z-index: 10;
+  transform: translateX(var(--horizontal-offset, 0px));
+}
+
+.card-slot.dragging {
+  z-index: 25;
+}
+
+.card-slot.menu-open {
+  z-index: 40;
 }
 
 .person-card {
@@ -320,6 +323,16 @@ button {
   max-width: 220px;
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
   text-align: center;
+}
+
+.person-card.movable {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.person-card.dragging {
+  cursor: grabbing;
 }
 
 .person-card.related {
@@ -349,36 +362,6 @@ button {
 .person-name.editable-name:hover {
   background: rgba(255, 255, 255, 0.55);
   border-bottom-color: var(--accent);
-}
-
-/* Overlap-safe Compact Layout */
-#tree-content.compact-mode .node-block {
-  margin: 0 14px;
-}
-
-#tree-content.compact-mode .couple-row,
-#tree-content.compact-mode .partners-row {
-  gap: 44px;
-}
-
-#tree-content.compact-mode .person-card {
-  padding: 9px 12px;
-  min-width: 140px;
-  max-width: 190px;
-  border-radius: 9px;
-}
-
-#tree-content.compact-mode .person-name {
-  font-size: 0.9rem;
-}
-
-#tree-content.compact-mode .children-row-band {
-  margin-top: 48px;
-  gap: 36px;
-}
-
-#tree-content.compact-mode .child-subgroup {
-  gap: 10px;
 }
 
 /* Buttons outside & underneath the box */

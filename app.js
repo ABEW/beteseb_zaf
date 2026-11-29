@@ -5,7 +5,6 @@ const AUTH_KEY = "family_flowchart_unlocked_v26";
 const DEFAULT_TREE = {
   id: "gf-1",
   name: "Grandfather",
-  compact: false,
   collapsedGroups: {},
   partners: [
     { id: "gm-1", name: "Grandmother", status: "current" }
@@ -115,6 +114,8 @@ let panStartX = 0;
 let panStartY = 0;
 let panOriginX = 0;
 let panOriginY = 0;
+let activeCardDrag = null;
+let dragLayoutPending = false;
 
 const lockScreen = document.getElementById("lock-screen");
 const appEl = document.getElementById("app");
@@ -128,7 +129,6 @@ const panToggleBtn = document.getElementById("pan-toggle-btn");
 const connectorsSvg = document.getElementById("connectors-svg");
 const treeContent = document.getElementById("tree-content");
 const editModeBtn = document.getElementById("edit-mode-btn");
-const compactBtn = document.getElementById("compact-btn");
 
 const addModal = document.getElementById("add-modal");
 const addForm = document.getElementById("add-form");
@@ -146,20 +146,6 @@ const editPartnerTypeField = document.getElementById("edit-partner-type-field");
 const editPartnerTypeSelect = document.getElementById("edit-partner-type");
 const editChildSpouseField = document.getElementById("edit-child-spouse-field");
 const editChildSpouseSelect = document.getElementById("edit-child-spouse-select");
-
-function syncCompactState() {
-  const isCompact = Boolean(treeData && treeData.compact);
-  treeContent.classList.toggle("compact-mode", isCompact);
-  compactBtn.classList.toggle("active-toggle", isCompact);
-  compactBtn.textContent = isCompact ? "Compact: On" : "Compact";
-}
-
-compactBtn.addEventListener("click", () => {
-  treeData.compact = !Boolean(treeData.compact);
-  saveTree();
-  syncCompactState();
-  requestAnimationFrame(layoutAndRender);
-});
 
 function renderStageTransform() {
   zoomStage.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoomScale})`;
@@ -319,7 +305,6 @@ function setUnlocked(unlocked) {
     lockScreen.style.display = "none";
     appEl.style.display = "block";
     updateEditModeButton();
-    syncCompactState();
     renderTree();
   } else {
     sessionStorage.removeItem(AUTH_KEY);
@@ -371,6 +356,80 @@ function findNode(node, id) {
   return null;
 }
 
+function getCardPerson(card) {
+  const node = findNode(treeData, card.dataset.nodeId);
+  if (!node) return null;
+  if (!card.dataset.partnerId) return node;
+  return (node.partners || []).find((partner) => partner.id === card.dataset.partnerId) || null;
+}
+
+function scheduleDragLayout() {
+  if (dragLayoutPending) return;
+  dragLayoutPending = true;
+  requestAnimationFrame(() => {
+    dragLayoutPending = false;
+    layoutAndRender();
+  });
+}
+
+function startCardDrag(e) {
+  if (isEditingMode || isPanMode || isSpaceHeldPan || e.button !== 0 || !e.isPrimary) return;
+  const person = getCardPerson(e.currentTarget);
+  if (!person) return;
+
+  const offsetX = Number.isFinite(person.horizontalOffset) ? person.horizontalOffset : 0;
+  activeCardDrag = {
+    card: e.currentTarget,
+    slot: e.currentTarget.closest(".card-slot"),
+    person,
+    pointerId: e.pointerId,
+    startX: e.clientX,
+    startOffset: offsetX,
+    moved: false,
+    nextOffset: offsetX
+  };
+  e.currentTarget.setPointerCapture(e.pointerId);
+  e.preventDefault();
+}
+
+function moveCardDrag(e) {
+  if (!activeCardDrag || e.pointerId !== activeCardDrag.pointerId) return;
+  const deltaScreenX = e.clientX - activeCardDrag.startX;
+  const deltaX = deltaScreenX / zoomScale;
+  activeCardDrag.moved = Math.abs(deltaScreenX) >= 4;
+  activeCardDrag.nextOffset = activeCardDrag.startOffset + deltaX;
+  activeCardDrag.slot.style.setProperty(
+    "--horizontal-offset",
+    `${activeCardDrag.moved ? activeCardDrag.nextOffset : activeCardDrag.startOffset}px`
+  );
+  if (activeCardDrag.moved) {
+    activeCardDrag.card.classList.add("dragging");
+    activeCardDrag.slot.classList.add("dragging");
+    scheduleDragLayout();
+  }
+  e.preventDefault();
+}
+
+function endCardDrag(e) {
+  if (!activeCardDrag || e.pointerId !== activeCardDrag.pointerId) return;
+  const drag = activeCardDrag;
+  activeCardDrag = null;
+  drag.card.classList.remove("dragging");
+  drag.slot.classList.remove("dragging");
+
+  if (drag.moved) {
+    drag.person.horizontalOffset = drag.nextOffset;
+    saveTree();
+  } else {
+    drag.slot.style.setProperty("--horizontal-offset", `${drag.startOffset}px`);
+  }
+  layoutAndRender();
+}
+
+window.addEventListener("pointermove", moveCardDrag);
+window.addEventListener("pointerup", endCardDrag);
+window.addEventListener("pointercancel", endCardDrag);
+
 function findParentOfNode(current, targetId, parent = null) {
   if (!current) return null;
   if (current.id === targetId) return parent;
@@ -420,7 +479,6 @@ function handleDelete({ nodeId, partnerId = null, name }) {
     if (treeData.children && treeData.children.length > 0) {
       const nextRoot = treeData.children[0];
       nextRoot.children = [...(nextRoot.children || []), ...treeData.children.slice(1)];
-      nextRoot.compact = treeData.compact;
       treeData = nextRoot;
     } else {
       treeData = cloneDefault();
@@ -454,6 +512,7 @@ function toggleGroupCollapse(nodeId, spouseId) {
 
 function closeAllMenus() {
   document.querySelectorAll(".add-menu.open").forEach((m) => m.classList.remove("open"));
+  document.querySelectorAll(".card-slot.menu-open").forEach((slot) => slot.classList.remove("menu-open"));
 }
 
 document.addEventListener("click", (e) => {
@@ -492,12 +551,16 @@ function openAddModal(mode, targetId) {
     addModalTitle.textContent = "Add Spouse";
     partnerTypeField.style.display = "block";
     childSpouseField.style.display = "none";
-  } else {
+  } else if (mode === "child") {
     addModalTitle.textContent = "Add Child";
     partnerTypeField.style.display = "none";
     childSpouseField.style.display = "block";
     const defaultSpouse = (target.partners || []).find((p) => p.status !== "ex") || (target.partners || [])[0] || null;
     populateSpouseOptions(childSpouseSelect, target, defaultSpouse ? defaultSpouse.id : "");
+  } else {
+    addModalTitle.textContent = "Add Parent";
+    partnerTypeField.style.display = "none";
+    childSpouseField.style.display = "none";
   }
 
   addModal.classList.add("open");
@@ -522,7 +585,16 @@ addForm.addEventListener("submit", (e) => {
 
   const id = "id-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
 
-  if (pendingAdd.mode === "partner") {
+  if (pendingAdd.mode === "parent") {
+    target.parentSpouseId = null;
+    treeData = {
+      id,
+      name,
+      collapsedGroups: {},
+      partners: [],
+      children: [target]
+    };
+  } else if (pendingAdd.mode === "partner") {
     target.partners = target.partners || [];
     target.partners.push({
       id,
@@ -624,18 +696,24 @@ function buildCardSlot({
   isPrimary = false,
   showPlus = false,
   nodeId,
-  partnerId = null
+  partnerId = null,
+  horizontalOffset = 0,
+  showParentOption = false
 }) {
   const slot = document.createElement("div");
   slot.className = "card-slot";
+  const safeHorizontalOffset = Number.isFinite(horizontalOffset) ? horizontalOffset : 0;
+  slot.style.setProperty("--horizontal-offset", `${safeHorizontalOffset}px`);
 
   const card = document.createElement("div");
   card.className = `person-card ${role}${isPrimary ? " primary-card" : ""}`;
-  if (isPrimary) {
-    card.dataset.nodeId = nodeId;
-  } else if (partnerId) {
-    card.dataset.partnerId = partnerId;
+  card.dataset.nodeId = nodeId;
+  if (!isEditingMode) {
+    card.classList.add("movable");
+    card.addEventListener("pointerdown", startCardDrag);
+    card.title = "Drag horizontally to reposition";
   }
+  if (partnerId) card.dataset.partnerId = partnerId;
 
   const editTarget = partnerId ? { kind: "partner", nodeId, partnerId } : { kind: "node", nodeId };
 
@@ -685,6 +763,14 @@ function buildCardSlot({
       const menu = document.createElement("div");
       menu.className = "add-menu";
 
+      if (showParentOption) {
+        const parentOption = document.createElement("button");
+        parentOption.type = "button";
+        parentOption.textContent = "+ Parent";
+        parentOption.addEventListener("click", () => openAddModal("parent", nodeId));
+        menu.appendChild(parentOption);
+      }
+
       const partnerOption = document.createElement("button");
       partnerOption.type = "button";
       partnerOption.textContent = "+ Spouse";
@@ -702,7 +788,10 @@ function buildCardSlot({
         e.stopPropagation();
         const willOpen = !menu.classList.contains("open");
         closeAllMenus();
-        if (willOpen) menu.classList.add("open");
+        if (willOpen) {
+          menu.classList.add("open");
+          slot.classList.add("menu-open");
+        }
       });
 
       actions.appendChild(plusBtn);
@@ -772,7 +861,8 @@ function renderNode(node) {
           isPrimary: false,
           showPlus: false,
           nodeId: node.id,
-          partnerId: partner.id
+          partnerId: partner.id,
+          horizontalOffset: partner.horizontalOffset
         })
       );
     });
@@ -785,7 +875,9 @@ function renderNode(node) {
       role: "related",
       isPrimary: true,
       showPlus: true,
-      nodeId: node.id
+      nodeId: node.id,
+      horizontalOffset: node.horizontalOffset,
+      showParentOption: node.id === treeData.id
     })
   );
 
@@ -800,7 +892,8 @@ function renderNode(node) {
           isPrimary: false,
           showPlus: false,
           nodeId: node.id,
-          partnerId: partner.id
+          partnerId: partner.id,
+          horizontalOffset: partner.horizontalOffset
         })
       );
     });
@@ -1083,7 +1176,6 @@ document.getElementById("import-input").addEventListener("change", (e) => {
       if (parsed && parsed.name) {
         treeData = parsed;
         saveTree();
-        syncCompactState();
         renderTree();
       }
     } catch {
@@ -1097,7 +1189,6 @@ document.getElementById("reset-btn").addEventListener("click", () => {
   if (confirm("Reset the flowchart back to default?")) {
     treeData = cloneDefault();
     saveTree();
-    syncCompactState();
     renderTree();
   }
 });
