@@ -194,18 +194,29 @@
     .partners-column {
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 18px;
       align-items: flex-start;
+    }
+
+    .card-slot {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
     }
 
     .person-card {
       position: relative;
       border-radius: 10px;
-      padding: 12px 14px 16px;
-      min-width: 185px;
+      padding: 12px 16px;
+      min-width: 175px;
       max-width: 230px;
       box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
-      text-align: left;
+      text-align: center;
+    }
+
+    .person-card.has-toggle {
+      padding-bottom: 16px;
     }
 
     .person-card.related {
@@ -218,13 +229,6 @@
       border: 1.5px solid var(--spouse-border);
     }
 
-    .card-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
     .person-name {
       font-weight: 700;
       font-size: 0.98rem;
@@ -232,42 +236,46 @@
       word-break: break-word;
     }
 
-    .card-icon-actions {
+    /* Buttons outside & underneath the box */
+    .outside-actions {
+      position: relative;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      flex-shrink: 0;
+      gap: 6px;
+      margin-top: 8px;
+      z-index: 20;
     }
 
-    .icon-btn {
-      width: 26px;
+    .outside-btn {
       height: 26px;
-      padding: 0;
+      min-width: 26px;
+      padding: 0 8px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       border-radius: 7px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       font-weight: 700;
-      background: rgba(255, 255, 255, 0.85);
+      background: #ffffff;
       color: var(--text);
-      border: 1px solid rgba(15, 23, 42, 0.14);
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
     }
-    .icon-btn:hover { background: #ffffff; }
+    .outside-btn:hover { background: #f1f5f9; }
 
-    .del-btn:hover {
+    .outside-del-btn:hover {
       background: #fee2e2;
       color: #991b1b;
       border-color: #fca5a5;
     }
 
-    .plus-btn {
+    .outside-plus-btn {
       background: var(--accent);
       color: #fff;
       border-color: var(--accent);
-      font-size: 1rem;
+      font-size: 0.95rem;
     }
-    .plus-btn:hover { background: var(--accent-hover); }
+    .outside-plus-btn:hover { background: var(--accent-hover); }
 
     /* Collapse / Expand Button at Bottom Center of Primary Card */
     .branch-toggle-btn {
@@ -301,14 +309,15 @@
     .add-menu {
       position: absolute;
       top: calc(100% + 6px);
-      right: 0;
+      left: 50%;
+      transform: translateX(-50%);
       z-index: 30;
       background: #ffffff;
       border: 1px solid var(--border);
       border-radius: 9px;
       box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
       padding: 5px;
-      min-width: 145px;
+      min-width: 135px;
       display: none;
       flex-direction: column;
       gap: 2px;
@@ -450,8 +459,8 @@
 
   <script>
     const PASSCODE = "1234";
-    const STORAGE_KEY = "family_flowchart_v7";
-    const AUTH_KEY = "family_flowchart_unlocked_v7";
+    const STORAGE_KEY = "family_flowchart_v8";
+    const AUTH_KEY = "family_flowchart_unlocked_v8";
 
     const DEFAULT_TREE = {
       id: "gf-1",
@@ -651,7 +660,7 @@
     }
 
     document.addEventListener("click", (e) => {
-      if (!e.target.closest(".plus-btn") && !e.target.closest(".add-menu")) {
+      if (!e.target.closest(".outside-plus-btn") && !e.target.closest(".add-menu")) {
         closeAllMenus();
       }
     });
@@ -750,7 +759,7 @@
       renderTree();
     });
 
-    function buildPersonCard({
+    function buildCardSlot({
       name,
       role = "related",
       isPrimary = false,
@@ -760,29 +769,45 @@
       hasChildren = false,
       isCollapsed = false
     }) {
+      const slot = document.createElement("div");
+      slot.className = "card-slot";
+
       const card = document.createElement("div");
-      card.className = `person-card ${role}${isPrimary ? " primary-card" : ""}`;
+      card.className = `person-card ${role}${isPrimary ? " primary-card" : ""}${hasChildren ? " has-toggle" : ""}`;
       if (isPrimary) {
         card.dataset.nodeId = nodeId;
       } else if (partnerId) {
         card.dataset.partnerId = partnerId;
       }
 
-      const top = document.createElement("div");
-      top.className = "card-top";
-
       const nameEl = document.createElement("div");
       nameEl.className = "person-name";
       nameEl.textContent = name;
-      top.appendChild(nameEl);
+      card.appendChild(nameEl);
+
+      if (hasChildren) {
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "branch-toggle-btn";
+        toggleBtn.dataset.toggleFor = nodeId;
+        toggleBtn.title = isCollapsed ? "Expand children" : "Collapse children";
+        toggleBtn.textContent = isCollapsed ? "+" : "-";
+        toggleBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleCollapse(nodeId);
+        });
+        card.appendChild(toggleBtn);
+      }
+
+      slot.appendChild(card);
 
       if (isEditingMode) {
         const actions = document.createElement("div");
-        actions.className = "card-icon-actions";
+        actions.className = "outside-actions";
 
         const editBtn = document.createElement("button");
         editBtn.type = "button";
-        editBtn.className = "icon-btn";
+        editBtn.className = "outside-btn";
         editBtn.title = "Edit name";
         editBtn.textContent = "✎";
         editBtn.addEventListener("click", () => {
@@ -795,7 +820,7 @@
 
         const delBtn = document.createElement("button");
         delBtn.type = "button";
-        delBtn.className = "icon-btn del-btn";
+        delBtn.className = "outside-btn outside-del-btn";
         delBtn.title = "Delete";
         delBtn.textContent = "×";
         delBtn.addEventListener("click", () => handleDelete({ nodeId, partnerId, name }));
@@ -804,7 +829,7 @@
         if (showPlus) {
           const plusBtn = document.createElement("button");
           plusBtn.type = "button";
-          plusBtn.className = "icon-btn plus-btn";
+          plusBtn.className = "outside-btn outside-plus-btn";
           plusBtn.title = "Add spouse or child";
           plusBtn.textContent = "+";
 
@@ -832,29 +857,13 @@
           });
 
           actions.appendChild(plusBtn);
-          card.appendChild(menu);
+          actions.appendChild(menu);
         }
 
-        top.appendChild(actions);
+        slot.appendChild(actions);
       }
 
-      card.appendChild(top);
-
-      if (hasChildren) {
-        const toggleBtn = document.createElement("button");
-        toggleBtn.type = "button";
-        toggleBtn.className = "branch-toggle-btn";
-        toggleBtn.dataset.toggleFor = nodeId;
-        toggleBtn.title = isCollapsed ? "Expand children" : "Collapse children";
-        toggleBtn.textContent = isCollapsed ? "+" : "-";
-        toggleBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          toggleCollapse(nodeId);
-        });
-        card.appendChild(toggleBtn);
-      }
-
-      return card;
+      return slot;
     }
 
     function renderNode(node) {
@@ -869,7 +878,7 @@
       const isCollapsed = Boolean(node.collapsed);
 
       coupleRow.appendChild(
-        buildPersonCard({
+        buildCardSlot({
           name: node.name,
           role: "related",
           isPrimary: true,
@@ -886,7 +895,7 @@
 
         node.partners.forEach((partner) => {
           partnersCol.appendChild(
-            buildPersonCard({
+            buildCardSlot({
               name: partner.name,
               role: "spouse",
               isPrimary: false,
@@ -938,7 +947,6 @@
           const endX = sRect.left - canvasRect.left - (isEx ? 2 : 0);
           const endY = sRect.top - canvasRect.top + sRect.height / 2;
 
-          // Route directly from main person's right edge to each partner's left edge
           const midX = startX + 18;
           const d = `M ${startX} ${startY} L ${midX} ${startY} L ${midX} ${endY} L ${endX} ${endY}`;
 
