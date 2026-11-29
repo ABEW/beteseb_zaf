@@ -24,29 +24,6 @@ html, body {
   color: var(--text);
 }
 
-/* Passcode Gate */
-#lock-screen {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-
-.lock-card {
-  background: #ffffff;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 32px;
-  width: 100%;
-  max-width: 360px;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
-  text-align: center;
-}
-
-.lock-card h1 { margin: 0 0 8px; font-size: 1.4rem; }
-.lock-card p { margin: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
-
 input, select, button {
   font: inherit;
   border-radius: 8px;
@@ -106,20 +83,9 @@ button {
 }
 .btn-danger:hover { background: #fecaca; }
 
-.error { color: #dc2626; font-size: 0.85rem; margin-top: 10px; min-height: 18px; }
-
-.small-link-btn {
-  margin-top: 12px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.78rem;
-  text-decoration: underline;
-  padding: 4px 8px;
-}
-
 /* Full-Page App */
 #app {
-  display: none;
+  display: block;
   position: relative;
   width: 100vw;
   height: 100vh;
@@ -163,6 +129,12 @@ button {
   gap: 10px;
   font-size: 0.74rem;
   color: var(--muted);
+}
+
+.privacy-note {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.7rem;
 }
 
 .legend-item { display: inline-flex; align-items: center; gap: 4px; }

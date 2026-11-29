@@ -1,6 +1,4 @@
-const PASSCODE = "1234";
 const STORAGE_KEY = "family_flowchart_v26";
-const AUTH_KEY = "family_flowchart_unlocked_v26";
 
 const DEFAULT_TREE = {
   id: "gf-1",
@@ -117,11 +115,6 @@ let panOriginY = 0;
 let activeCardDrag = null;
 let dragLayoutPending = false;
 
-const lockScreen = document.getElementById("lock-screen");
-const appEl = document.getElementById("app");
-const passcodeForm = document.getElementById("passcode-form");
-const passcodeInput = document.getElementById("passcode-input");
-const passcodeError = document.getElementById("passcode-error");
 const treeCanvas = document.getElementById("tree-canvas");
 const zoomStage = document.getElementById("zoom-stage");
 const zoomLabel = document.getElementById("zoom-label");
@@ -184,7 +177,6 @@ panToggleBtn.addEventListener("click", () => {
 
 window.addEventListener("keydown", (e) => {
   if (e.code !== "Space") return;
-  if (appEl.style.display === "none") return;
   if (addModal.classList.contains("open") || editModal.classList.contains("open")) return;
   const tag = e.target && e.target.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -299,44 +291,22 @@ editModeBtn.addEventListener("click", () => {
   renderTree();
 });
 
-function setUnlocked(unlocked) {
-  if (unlocked) {
-    sessionStorage.setItem(AUTH_KEY, "1");
-    lockScreen.style.display = "none";
-    appEl.style.display = "block";
-    updateEditModeButton();
-    renderTree();
-  } else {
-    sessionStorage.removeItem(AUTH_KEY);
-    isEditingMode = false;
-    isSpaceHeldPan = false;
-    hasInitialCentered = false;
-    setPanMode(false);
-    updateEditModeButton();
-    appEl.style.display = "none";
-    lockScreen.style.display = "flex";
-    passcodeInput.value = "";
-    passcodeError.textContent = "";
-  }
-}
-
-passcodeForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  if (passcodeInput.value.trim() === PASSCODE) {
-    setUnlocked(true);
-  } else {
-    passcodeError.textContent = "Incorrect passcode.";
-  }
-});
-
 document.getElementById("clear-storage-btn").addEventListener("click", () => {
-  localStorage.removeItem(STORAGE_KEY);
-  sessionStorage.removeItem(AUTH_KEY);
+  if (!confirm("Clear the saved family tree from this browser and restore the default tree?")) return;
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (err) {
+    console.error("Failed to clear saved tree:", err);
+    alert("Could not clear saved browser data.");
+    return;
+  }
   treeData = cloneDefault();
-  passcodeError.textContent = "Saved browser data cleared.";
+  isEditingMode = false;
+  closeAllMenus();
+  updateEditModeButton();
+  hasInitialCentered = false;
+  renderTree();
 });
-
-document.getElementById("lock-btn").addEventListener("click", () => setUnlocked(false));
 
 function saveTree() {
   try {
@@ -1151,9 +1121,7 @@ function renderTree() {
 }
 
 window.addEventListener("resize", () => {
-  if (appEl.style.display !== "none") {
-    requestAnimationFrame(layoutAndRender);
-  }
+  requestAnimationFrame(layoutAndRender);
 });
 
 function downloadBlob(blob, filename) {
@@ -1351,6 +1319,5 @@ document.getElementById("reset-btn").addEventListener("click", () => {
   }
 });
 
-if (sessionStorage.getItem(AUTH_KEY) === "1") {
-  setUnlocked(true);
-}
+updateEditModeButton();
+renderTree();

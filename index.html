@@ -8,20 +8,6 @@
 </head>
 <body>
 
-  <!-- Passcode Gate -->
-  <section id="lock-screen">
-    <form class="lock-card" id="passcode-form">
-      <h1>Family Flowchart</h1>
-      <p>Enter passcode <strong>1234</strong> to open.</p>
-      <div class="field">
-        <input type="password" id="passcode-input" placeholder="Enter passcode" autocomplete="current-password" required />
-      </div>
-      <button type="submit" class="btn-primary">Unlock</button>
-      <div class="error" id="passcode-error"></div>
-      <button type="button" class="small-link-btn" id="clear-storage-btn">Clear saved browser data</button>
-    </form>
-  </section>
-
   <!-- Full-Page Flowchart App -->
   <main id="app">
     <div class="floating-hud">
@@ -33,6 +19,7 @@
           <span class="legend-item"><span class="line-sample-solid"></span> Current</span>
           <span class="legend-item"><span class="line-sample-dotted"></span> Ex</span>
         </div>
+        <p class="privacy-note">Your tree stays in this browser; it is not encrypted or uploaded.</p>
       </div>
       <div class="toolbar">
         <button type="button" class="btn-edit-toggle" id="edit-mode-btn">Edit</button>
@@ -43,7 +30,7 @@
           <input type="file" id="import-input" accept="application/json" />
         </label>
         <button type="button" class="btn-danger" id="reset-btn">Reset Default</button>
-        <button type="button" class="btn-ghost" id="lock-btn">Lock</button>
+        <button type="button" class="btn-ghost" id="clear-storage-btn">Clear Local Data</button>
       </div>
     </div>
 
