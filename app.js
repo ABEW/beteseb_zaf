@@ -1156,15 +1156,173 @@ window.addEventListener("resize", () => {
   }
 });
 
-document.getElementById("export-btn").addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(treeData, null, 2)], { type: "application/json" });
+function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "family-flowchart.json";
+  a.download = filename;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+document.getElementById("export-btn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(treeData, null, 2)], { type: "application/json" });
+  downloadBlob(blob, "family-flowchart.json");
 });
+
+async function exportTreeAsPng() {
+  let imageUrl;
+  try {
+    const stageRect = zoomStage.getBoundingClientRect();
+    const scale = zoomScale || 1;
+    const textRange = document.createRange();
+    const cardData = Array.from(treeContent.querySelectorAll(".person-card"), (card) => {
+      const rect = card.getBoundingClientRect();
+      const nameElement = card.querySelector(".person-name");
+      const nameText = nameElement.firstChild;
+      const cardStyle = getComputedStyle(card);
+      const nameStyle = getComputedStyle(nameElement);
+      const lines = [];
+      let line = "";
+      let lineTop = null;
+      let textOffset = 0;
+
+      if (nameText) {
+        for (const character of nameText.textContent) {
+          textRange.setStart(nameText, textOffset);
+          textRange.setEnd(nameText, textOffset + character.length);
+          const characterRect = textRange.getBoundingClientRect();
+          const nextLineTop = Math.round(characterRect.top);
+          if (lineTop !== null && nextLineTop !== lineTop && characterRect.height > 0) {
+            lines.push(line.trim());
+            line = "";
+          }
+          lineTop = nextLineTop;
+          line += character;
+          textOffset += character.length;
+        }
+      }
+      if (line) lines.push(line.trim());
+
+      return {
+        left: (rect.left - stageRect.left) / scale,
+        top: (rect.top - stageRect.top) / scale,
+        right: (rect.right - stageRect.left) / scale,
+        bottom: (rect.bottom - stageRect.top) / scale,
+        width: rect.width / scale,
+        height: rect.height / scale,
+        background: cardStyle.backgroundColor,
+        borderColor: cardStyle.borderTopColor,
+        borderWidth: parseFloat(cardStyle.borderTopWidth),
+        borderRadius: parseFloat(cardStyle.borderTopLeftRadius),
+        paddingTop: parseFloat(cardStyle.paddingTop),
+        color: nameStyle.color,
+        fontFamily: nameStyle.fontFamily,
+        fontSize: parseFloat(nameStyle.fontSize),
+        fontWeight: nameStyle.fontWeight,
+        lineHeight: parseFloat(nameStyle.lineHeight),
+        lines: lines.length ? lines : [nameElement.textContent]
+      };
+    });
+    const connectorBounds = Array.from(connectorsSvg.children, (element) => element.getBBox());
+    const minX = Math.min(...cardData.map((card) => card.left), ...connectorBounds.map((rect) => rect.x));
+    const minY = Math.min(...cardData.map((card) => card.top), ...connectorBounds.map((rect) => rect.y));
+    const maxX = Math.max(...cardData.map((card) => card.right), ...connectorBounds.map((rect) => rect.x + rect.width));
+    const maxY = Math.max(...cardData.map((card) => card.bottom), ...connectorBounds.map((rect) => rect.y + rect.height));
+    const padding = 12;
+    const width = Math.ceil(maxX - minX + padding * 2);
+    const height = Math.ceil(maxY - minY + padding * 2);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2, 8192 / width, 8192 / height);
+
+    const svgNamespace = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNamespace, "svg");
+    svg.setAttribute("width", String(width));
+    svg.setAttribute("height", String(height));
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+    const background = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+    const backgroundRect = document.createElementNS(svgNamespace, "rect");
+    backgroundRect.setAttribute("width", String(width));
+    backgroundRect.setAttribute("height", String(height));
+    backgroundRect.setAttribute("fill", background);
+    svg.appendChild(backgroundRect);
+
+    const chartGroup = document.createElementNS(svgNamespace, "g");
+    chartGroup.setAttribute("transform", `translate(${padding - minX} ${padding - minY})`);
+    Array.from(connectorsSvg.children).forEach((element) => {
+      chartGroup.appendChild(element.cloneNode(true));
+    });
+
+    cardData.forEach((card) => {
+      const rect = document.createElementNS(svgNamespace, "rect");
+      rect.setAttribute("x", String(card.left));
+      rect.setAttribute("y", String(card.top));
+      rect.setAttribute("width", String(card.width));
+      rect.setAttribute("height", String(card.height));
+      rect.setAttribute("rx", String(card.borderRadius));
+      rect.setAttribute("fill", card.background);
+      rect.setAttribute("stroke", card.borderColor);
+      rect.setAttribute("stroke-width", String(card.borderWidth));
+      chartGroup.appendChild(rect);
+
+      const text = document.createElementNS(svgNamespace, "text");
+      text.setAttribute("x", String(card.left + card.width / 2));
+      text.setAttribute("fill", card.color);
+      text.setAttribute("font-family", card.fontFamily);
+      text.setAttribute("font-size", String(card.fontSize));
+      text.setAttribute("font-weight", card.fontWeight);
+      text.setAttribute("text-anchor", "middle");
+      const lineHeight = card.lineHeight || card.fontSize * 1.3;
+      const baselineOffset = (lineHeight - card.fontSize) / 2 + card.fontSize * 0.8;
+      card.lines.forEach((line, index) => {
+        const tspan = document.createElementNS(svgNamespace, "tspan");
+        tspan.setAttribute("x", String(card.left + card.width / 2));
+        tspan.setAttribute("y", String(card.top + card.paddingTop + baselineOffset + lineHeight * index));
+        tspan.textContent = line;
+        text.appendChild(tspan);
+      });
+      chartGroup.appendChild(text);
+    });
+    svg.appendChild(chartGroup);
+
+    const svgBlob = new Blob([new XMLSerializer().serializeToString(svg)], {
+      type: "image/svg+xml;charset=utf-8"
+    });
+    imageUrl = URL.createObjectURL(svgBlob);
+
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error("The chart image could not be rendered."));
+      image.src = imageUrl;
+    });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(width * pixelRatio);
+    canvas.height = Math.ceil(height * pixelRatio);
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("A canvas context could not be created.");
+    context.scale(pixelRatio, pixelRatio);
+    context.drawImage(image, 0, 0, width, height);
+
+    const pngBlob = await new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("The PNG image could not be created."));
+      }, "image/png");
+    });
+    downloadBlob(pngBlob, "family-flowchart.png");
+  } catch (err) {
+    console.error("Failed to export chart as PNG:", err);
+    alert("Could not export the flowchart as PNG. See the browser console for details.");
+  } finally {
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+  }
+}
+
+document.getElementById("export-png-btn").addEventListener("click", exportTreeAsPng);
 
 document.getElementById("import-input").addEventListener("change", (e) => {
   const file = e.target.files[0];
